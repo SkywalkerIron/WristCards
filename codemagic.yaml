@@ -53,7 +53,7 @@ workflows:
           watch="$app/Watch/WristCards Watch App.app"
           codesign --verify --strict "$watch"
           codesign --verify --strict "$app"
-          lipo -verify_arch arm64_32 arm64 "$watch/WristCards Watch App"
+          lipo "$watch/WristCards Watch App" -verify_arch arm64_32 arm64
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log

@@ -56,9 +56,9 @@ ios_executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$ios_a
 watch_executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$watch_app/Info.plist")"
 
 echo "iOS device architectures: $(lipo -archs "$ios_app/$ios_executable")"
-lipo -verify_arch arm64 "$ios_app/$ios_executable"
+lipo "$ios_app/$ios_executable" -verify_arch arm64
 echo "Watch device architectures: $(lipo -archs "$watch_app/$watch_executable")"
-lipo -verify_arch arm64_32 arm64 "$watch_app/$watch_executable"
+lipo "$watch_app/$watch_executable" -verify_arch arm64_32 arm64
 embedded="$ios_app/Watch/WristCards Watch App.app/Info.plist"
 test -f "$embedded"
 test "$(/usr/libexec/PlistBuddy -c 'Print :WKCompanionAppBundleIdentifier' "$embedded")" = "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$ios_app/Info.plist")"

@@ -8,4 +8,4 @@ for platform in 'watchOS Simulator' watchOS; do
 done
 exe=build/Build/Products/Release-watchos/WristProbe.app/WristProbe
 lipo -archs "$exe"
-lipo -verify_arch arm64_32 arm64 "$exe"
+lipo "$exe" -verify_arch arm64_32 arm64
