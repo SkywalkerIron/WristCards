@@ -1,0 +1,10 @@
+*
+!requirements.txt
+!wheels
+!wheels/*.whl
+!app
+!app/**
+!migrations
+!migrations/**
+**/__pycache__
+**/*.pyc
