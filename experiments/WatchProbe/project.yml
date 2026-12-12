@@ -13,7 +13,11 @@ targets:
       - package: FSRS
     settings:
       base:
+        PRODUCT_NAME: WristProbe
         PRODUCT_BUNDLE_IDENTIFIER: org.wristcards.probe
+        SDKROOT: watchos
+        SUPPORTED_PLATFORMS: "watchos watchsimulator"
+        ALWAYS_SEARCH_USER_PATHS: NO
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_WKApplication: YES
         INFOPLIST_KEY_WKWatchOnly: YES
