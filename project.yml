@@ -34,6 +34,10 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: WristCards
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        ALWAYS_SEARCH_USER_PATHS: NO
         IPHONEOS_DEPLOYMENT_TARGET: "17.0"
         CODE_SIGN_STYLE: Automatic
         CODE_SIGNING_ALLOWED: YES
@@ -60,6 +64,7 @@ targets:
         INFOPLIST_KEY_WKApplication: YES
         INFOPLIST_KEY_WKCompanionAppBundleIdentifier: org.wristcards.WristCards
         INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp: YES
+        ALWAYS_SEARCH_USER_PATHS: NO
         WATCHOS_DEPLOYMENT_TARGET: "10.0"
         CODE_SIGN_STYLE: Automatic
         CODE_SIGNING_ALLOWED: YES
