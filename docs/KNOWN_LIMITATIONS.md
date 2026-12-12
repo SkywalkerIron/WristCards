@@ -1,4 +1,4 @@
-> 当前源码为 0.2.0。请先看[本版变更与验证边界](UPDATE-0.2.md)。以下保留 0.1.1 的设计和历史记录。
+> 当前源码为 0.2.1。请先看[本版变更与验证边界](UPDATE-0.2.md)。以下保留 0.1.1 的设计和历史记录。
 
 # 已知限制
 
@@ -11,7 +11,7 @@
 
 ## 客户端
 
-- watchOS 与 iOS 尚未在 Xcode 类型检查和签名。Keychain、WatchConnectivity、文字可读性、触感、后台任务、离线音频、真实网络与低电量表现均需实机验证。没有承诺后台任务按时执行。没有后台大文件分片续传，失败后重试整个文件。Wi-Fi 偏好通过限制蜂窝和高成本路径实现。
+- watchOS 与 iOS 已在 Codemagic（Xcode 26.4）上通过四路构建与未签名 IPA 打包，但尚未用开发者证书签名，也未在 Apple 真机安装。Keychain、WatchConnectivity、文字可读性、触感、后台任务、离线音频、真实网络与低电量表现均需实机验证。没有承诺后台任务按时执行。没有后台大文件分片续传，失败后重试整个文件。Wi-Fi 偏好通过限制蜂窝和高成本路径实现。
 - 支持 Basic 及双向 Basic 的常见两字段模板，换行、有限的粗斜体和 MP3。过长样式片段退化为纯文字。Cloze、LaTeX、图片遮挡、复杂 HTML、脚本和非 MP3 媒体不支持。检测不到的样式可能丢失。缺媒体会跳过卡片。0.2 自动播放区分正反面，系统静音仍需实机验收。
 - 仅开放 FSRS-6 的有限子集。特殊牌组、自动埋藏、难记卡处置、子分钟步进、父子额度及其他端当日消耗、FSRS 旧权重和完整随机负载均衡见 [调度](SCHEDULER.md)。不支持 SM-2 写入。夏令时与旅行场景未充分验证，Bridge 日界计算使用 86400 秒。
-- 当前未提供 App Store 发布素材、Widget、生产 TLS 域名或托管服务。未运行 Codemagic、群晖、Windows 桌面 Anki GUI、AnkiMobile 或 Apple 真机。
+- 当前未提供 App Store 发布素材、Widget、生产 TLS 域名或托管服务。Codemagic 已运行（见[验收报告](TEST_REPORT.md)）；未运行群晖、Windows 桌面 Anki GUI、AnkiMobile 或 Apple 真机。

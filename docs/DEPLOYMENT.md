@@ -1,4 +1,4 @@
-> 当前源码为 0.2.0。请先看[本版变更与验证边界](UPDATE-0.2.md)。以下保留 0.1.1 的设计和历史记录。
+> 当前源码为 0.2.1。请先看[本版变更与验证边界](UPDATE-0.2.md)。以下保留 0.1.1 的设计和历史记录。
 
 # 部署指南
 
@@ -9,8 +9,8 @@
 ```bash
 test ! -e data && test ! -e .env || exit 1
 umask 077
-docker build -t wristcards-bridge:0.1.1 ./backend
-docker run --rm -it --network none wristcards-bridge:0.1.1 python -m app.auth
+docker build -t wristcards-bridge:0.2.1 ./backend
+docker run --rm -it --network none wristcards-bridge:0.2.1 python -m app.auth
 cp .env.example .env
 # 在权限受限的编辑器中将上一步验证值写入 WC_PASSWORD_HASH
 mkdir -m 700 data
@@ -27,7 +27,7 @@ docker compose ps
 docker compose stop bridge
 ```
 
-也可从交付包加载已构建镜像，用 `docker load -i WristCards-bridge-0.1.1-linux-amd64.tar.gz` 代替 docker build。镜像已带 wristcards-bridge:0.1.1 标签。群晖请在专用共享文件夹中创建项目，映射同一数据目录，核对 10001 ACL，使用本机回环端口。实际磁盘、CPU 和内存数据见 [测试报告](TEST_REPORT.md)。单进程运行，禁止水平复制同一数据卷。
+也可从交付包加载已构建镜像，用 `docker load -i WristCards-bridge-0.2.1-linux-amd64.tar.gz` 代替 docker build。镜像已带 wristcards-bridge:0.2.1 标签。群晖请在专用共享文件夹中创建项目，映射同一数据目录，核对 10001 ACL，使用本机回环端口。实际磁盘、CPU 和内存数据见 [测试报告](TEST_REPORT.md)。单进程运行，禁止水平复制同一数据卷。
 
 已有 0.1.0 的合成环境应先停机备份，保留原来的 .env、数据目录和 WC_DATA 路径，无需重新生成测试集合。升级版首次打开账本时自动增加按 revision 排序的索引，原有事件、游标和确认状态不变。启动后核对 /ready、版本号与待确认记录。
 

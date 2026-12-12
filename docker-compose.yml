@@ -9,7 +9,11 @@ services:
       WC_PASSWORD_HASH: ${WC_PASSWORD_HASH:?Generate with python -m app.auth}
       WC_ANKI_URL: ${WC_ANKI_URL:-}
       WC_ANKI_USER: ${WC_ANKI_USER:-}
-      WC_ANKI_SECRET_FILE: /run/secrets/anki
+      # Only set when a secret file is actually mounted: service.py reads this
+      # path unconditionally whenever WC_ANKI_URL is non-empty, so a dangling
+      # default would make the container crash on start instead of reporting a
+      # readable configuration error.
+      WC_ANKI_SECRET_FILE: ${WC_ANKI_SECRET_FILE:-}
       WC_MCP_TOKEN_SHA256: ${WC_MCP_TOKEN_SHA256:-}
       WC_ENABLE_WRITES: ${WC_ENABLE_WRITES:-off}
       TZ: ${WC_TZ:-Asia/Shanghai}

@@ -32,7 +32,12 @@ workflows:
       xcode: "26.4"
       ios_signing:
         distribution_type: development
-        bundle_identifier: org.wristcards.WristCards
+        # The app embeds a watch app with its own bundle id. Declaring only the
+        # iOS id makes `xcode-project use-profiles` skip the watch target, and
+        # the signed build then fails with "No profiles for ...watchkitapp".
+        bundle_identifiers:
+          - org.wristcards.WristCards
+          - org.wristcards.WristCards.watchkitapp
     scripts:
       - name: Generate project and run Swift tests
         script: |
@@ -111,7 +116,7 @@ workflows:
           cp -R "$app" "$stage/Payload/"
           (cd "$stage" && zip -qry ../WristCards-unsigned.ipa Payload)
           echo "--- watch embedded binaries ---"
-          find "$watch" -maxdepth 1 -type f -perm +111 | while read -r f; do echo "$f: $(lipo -archs "$f" 2>/dev/null || echo '?')"; done
+          find "$watch" -maxdepth 1 -type f -perm -111 | while read -r f; do echo "$f: $(lipo -archs "$f" 2>/dev/null || echo '?')"; done
           shasum -a 256 .build/sideload/WristCards-unsigned.ipa
     artifacts:
       - .build/sideload/WristCards-unsigned.ipa

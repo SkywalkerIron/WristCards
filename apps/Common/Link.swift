@@ -119,7 +119,7 @@ final class CompanionLink: NSObject, WCSessionDelegate {
     var onSetup: ((WatchSetup) -> Void)?
     var onSummary: ((WatchSummary) -> Void)?
     var onError: ((String) -> Void)?
-    private var deferred: [String: Any]?
+    private var setups: [[String: Any]] = []
     private var reports: [[String: Any]] = []
     func activate() {
         guard WCSession.isSupported() else { return }
@@ -128,35 +128,47 @@ final class CompanionLink: NSObject, WCSessionDelegate {
         session.activate()
     }
     func send(_ setup: WatchSetup) throws {
-        try enqueue(["setup": JSONEncoder().encode(setup)])
-    }
-    func send(_ summary: WatchSummary) throws {
-        let payload = ["summary": try JSONEncoder().encode(summary)]
+        // Setups are discrete commands (they can carry a one-time pairing code),
+        // so they go through the queued transferUserInfo channel. Routing them
+        // through updateApplicationContext would keep only the latest one and a
+        // pairing code could be silently replaced by a later preference push.
+        let payload = ["setup": try JSONEncoder().encode(setup)]
         guard WCSession.isSupported() else { throw BridgeError.badResponse }
         let session = WCSession.default
         if session.activationState == .activated {
             session.transferUserInfo(payload)
         } else {
-            reports.append(payload)
+            setups.append(payload)
+            activate()
         }
-        try enqueue(payload)
     }
-    private func enqueue(_ context: [String: Any]) throws {
+    func send(_ summary: WatchSummary) throws {
+        // A summary is a state snapshot, so updateApplicationContext (latest
+        // wins) is the right channel. Also pushing it through transferUserInfo
+        // delivered the same payload twice to the receiver and made ordering
+        // matter for no benefit.
+        let payload = ["summary": try JSONEncoder().encode(summary)]
         guard WCSession.isSupported() else { throw BridgeError.badResponse }
         let session = WCSession.default
-        if session.activationState == .activated { try session.updateApplicationContext(context) }
-        else { deferred = context; activate() }
+        if session.activationState == .activated {
+            try session.updateApplicationContext(payload)
+        } else {
+            reports.append(payload)
+            activate()
+        }
     }
     func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
         DispatchQueue.main.async {
             if let error { self.onError?(error.localizedDescription); return }
             guard state == .activated else { return }
-            for report in self.reports { session.transferUserInfo(report) }
-            self.reports.removeAll()
-            if let item = self.deferred {
-                do { try session.updateApplicationContext(item); self.deferred = nil }
+            // Setups are commands: replay them before the latest summary.
+            for setup in self.setups { session.transferUserInfo(setup) }
+            self.setups.removeAll()
+            for report in self.reports {
+                do { try session.updateApplicationContext(report) }
                 catch { self.onError?(error.localizedDescription) }
             }
+            self.reports.removeAll()
             self.receive(session.receivedApplicationContext)
         }
     }

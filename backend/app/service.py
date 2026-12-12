@@ -44,7 +44,16 @@ class Settings:
                 or url.query or url.fragment or not endpoint.endswith("/")):
             raise RuntimeError("require an HTTPS base URL ending in / without credentials")
         username = os.environ["WC_ANKI_USER"]
-        secret = Path(os.environ["WC_ANKI_SECRET_FILE"]).read_text().rstrip("\r\n")
+        secret_file = os.environ.get("WC_ANKI_SECRET_FILE", "").strip()
+        # A missing path used to raise FileNotFoundError (or read a directory)
+        # from inside the lifespan hook, which surfaced as an opaque traceback.
+        # Fail with a message that names the variable instead.
+        if not secret_file:
+            raise RuntimeError("WC_ANKI_URL is set but WC_ANKI_SECRET_FILE is empty")
+        try:
+            secret = Path(secret_file).read_text().strip()
+        except OSError as exc:
+            raise RuntimeError(f"cannot read WC_ANKI_SECRET_FILE: {exc}") from exc
         fingerprint = hashlib.sha256((endpoint + "\n" + username).encode()).hexdigest()
         if (not secret or not username or (root / "synthetic-only").exists()
                 or not (root / "replica/collection.anki2").is_file()

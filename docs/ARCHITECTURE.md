@@ -18,9 +18,9 @@ flowchart LR
 ## 设备端
 
 - `apps/watchOS` 管理学习会话、牌组、统计、配对和音频。`StudyModel.rate` 在主线程确认展示的卡片仍与数据库一致，等事务成功再更新进度并触发触感。离线读取和调度都没有网络前置条件。
-- `Sources/WristCore` 通过系统 SQLite C 接口工作。每个设备 UUID 有独立目录，WAL、FULL 同步、串行锁和 BEGIN IMMEDIATE 保护写入。初始化事务内升级 schema 至 v3，回填旧历史索引列，核对设备身份。`decks`、`cards`、`review_events`、`media`、`deferred_changes` 为实体表，`notes` 为笔记 ID 视图，`deck_configs`、`sync_state`、`sync_outbox`、`device_config` 为逻辑视图。没有笔记编辑器或原始笔记字段库。令牌只在 Keychain。
+- `Sources/WristCore` 通过系统 SQLite C 接口工作。每个设备 UUID 有独立目录，WAL、FULL 同步、串行锁和 BEGIN IMMEDIATE 保护写入。初始化事务内按 `schema_migrations` 逐版本升级 schema 至 v5，回填旧历史索引列，核对设备身份。`decks`、`cards`、`review_events`、`media`、`deferred_changes` 为实体表，`notes` 为笔记 ID 视图，`deck_configs`、`sync_state`、`sync_outbox`、`device_config` 为逻辑视图。没有笔记编辑器或原始笔记字段库。令牌只在 Keychain。
 - 评分分配 client_sequence，写入前一状态、完整事件及卡片新状态。待发视图由历史表生成，避免双写分叉。发送前设置 in_flight，进程重启后释放并携原 UUID 重试。已发送记录不允许本机撤销。媒体独立于历史，清理音频不改变游标。
-- `SyncEngine` 串行化一次同步，40 条一批提交，调用 Bridge 同步，再查询确认并下载每页 80 条的修订。接收端过滤牌组。启动、前台、网络恢复、结束学习和系统允许的刷新可触发同步。后台只尝试事件和数据同步，不承诺实时更新。URLSession 为 ephemeral 前台会话。
+- `SyncEngine` 串行化一次同步，每批上传 40 条事件，调用 Bridge 同步，再查询确认并按每页 80 条下载修订。接收端过滤牌组。启动、前台、网络恢复、结束学习和系统允许的刷新可触发同步。后台只尝试事件和数据同步，不承诺实时更新。URLSession 为 ephemeral 前台会话。
 - `apps/iOS` 管理 HTTPS 登录、绑定、授权撤销、配置和统计汇总。`apps/Common/Link.swift` 仅交换设置、一次性配对码及汇总。关闭 iPhone 后的实际网络和播放能力待验。
 
 ## Linux 端

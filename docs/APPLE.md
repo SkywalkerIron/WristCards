@@ -1,4 +1,4 @@
-> 当前源码为 0.2.0。请先看[本版变更与验证边界](UPDATE-0.2.md)。以下保留 0.1.1 的设计和历史记录。
+> 当前源码为 0.2.1。请先看[本版变更与验证边界](UPDATE-0.2.md)。以下保留 0.1.1 的设计和历史记录。
 
 # Apple clients and builds
 
@@ -54,4 +54,4 @@ The Codemagic YAML structure, supported Xcode selection, and signing setup follo
 
 ## Verification state
 
-This configuration has been authored but not run under Xcode or Codemagic in the current Windows environment. Swift Linux checks do not validate SwiftUI, WatchConnectivity, generated Xcode project structure, simulator/device builds, or signatures. The WatchProbe script distinguishes simulator compilation from device-binary architecture checks; neither proves successful installation on an Apple Watch. Series 8 installation and a newer Watch installation still need real hardware and a signed build.
+This configuration has been run on Codemagic (Xcode 26.4, mac_mini_m2) for the unsigned IPA workflow; the signed workflow still requires Apple developer certificates and matching profiles. It has not been validated on Apple hardware. Swift Linux checks do not validate SwiftUI, WatchConnectivity, generated Xcode project structure, simulator/device builds, or signatures. The WatchProbe script distinguishes simulator compilation from device-binary architecture checks; neither proves successful installation on an Apple Watch. Series 8 installation and a newer Watch installation still need real hardware and a signed build.

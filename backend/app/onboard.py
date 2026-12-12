@@ -51,7 +51,13 @@ def main():
     if not (args.drill_restore / "replica/collection.anki2").is_file():
         raise SystemExit("drill requires an Anki replica backup")
     username = os.environ["WC_ANKI_USER"]
-    secret = Path(os.environ["WC_ANKI_SECRET_FILE"]).read_text().rstrip("\r\n")
+    secret_file = os.environ.get("WC_ANKI_SECRET_FILE", "").strip()
+    if not secret_file:
+        raise SystemExit("WC_ANKI_SECRET_FILE is empty but an Anki endpoint was given")
+    try:
+        secret = Path(secret_file).read_text().strip()
+    except OSError as exc:
+        raise SystemExit(f"cannot read WC_ANKI_SECRET_FILE: {exc}") from exc
     if not username or not secret:
         raise SystemExit("no credentials")
     count = download_new(args.download_into_new_directory, endpoint, username, secret)

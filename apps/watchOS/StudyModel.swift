@@ -83,7 +83,13 @@ final class StudyModel: ObservableObject {
         if let data = defaults.data(forKey: "study"),
            let saved = try? JSONDecoder().decode(StudyPreferences.self, from: data) { preferences = saved }
         lastSync = defaults.object(forKey: "lastSync") as? Date
-        issue = defaults.string(forKey: "lastError")
+        // Do not resurrect a persisted error at launch. `issue` feeds
+        // syncResult.failed, so a stale message would make every later manual
+        // sync report failure (and buzz) even when the request succeeded, on a
+        // device that has never completed a sync. Keep it only as a hint.
+        if let saved = defaults.string(forKey: "lastError"), defaults.object(forKey: "lastSync") != nil {
+            issue = saved
+        }
         do {
             if let saved = try CredentialStore.load() { try open(saved) }
         } catch { report(error) }
@@ -174,7 +180,14 @@ final class StudyModel: ObservableObject {
             if !manual, let revision = setup.revision, revision > profileRevision {
                 let merging = defaults.bool(forKey: "watchSettingsChanged")
                 try await install(merged(setup.preferences), revision: revision)
-                defaults.set(merging, forKey: "watchSettingsChanged")
+                // install() clears the flag because the merge has been folded
+                // into `preferences`. Writing the pre-install value back would
+                // leave it set forever, so `merged()` would keep overriding the
+                // phone's settings with a stale watchSettingsBase and the watch
+                // could never accept a new phone configuration.
+                if merging, defaults.bool(forKey: "watchSettingsChanged") {
+                    defaults.set(true, forKey: "watchSettingsChanged")
+                }
             }
             if let request = setup.requestID, request != defaults.string(forKey: "lastPhoneRequest") {
                 currentRequest = request
@@ -357,7 +370,19 @@ final class StudyModel: ObservableObject {
             defaults.set(issue, forKey: "lastError")
             try journal?.append(entry(kind: "watch_sync", failed: issue != nil))
             try await journal?.flush(client)
+        } catch is CancellationError {
+            // Cancellation is normal control flow here: the audio loop aborts
+            // when a new setup arrives, and Task cancellation is expected when
+            // the view goes away. Reporting it as a failure writes a meaningless
+            // "The operation couldn't be completed" into lastError, buzzes the
+            // user and survives a restart.
+            try? refresh()
         } catch {
+            // A failed restore leaves the `restoring` flag set, and open()
+            // requires it to be clear before dbReady can become true, so the
+            // device would stay "database unavailable" across every restart
+            // with no way to recover. Clear it on the failure path.
+            defaults.set(false, forKey: "restoring")
             if let network = error as? URLError, network.code == .notConnectedToInternet { online = false }
             report(error)
             try? refresh()
@@ -456,7 +481,11 @@ final class StudyModel: ObservableObject {
     }
 
     func begin(deck: String? = nil) {
-        guard !syncing, !pairing, dbReady else { return }
+        // `reviewing` must be part of the guard. StudySession calls
+        // startWhenReady() from three onChange handlers, so a dbReady flap
+        // during an active session would otherwise re-enter begin(), reset
+        // `reviewed` to zero and wipe the extra-study session state.
+        guard !syncing, !pairing, !reviewing, dbReady else { return }
         autoTask?.cancel()
         reviewing = true
         selected = deck

@@ -1,4 +1,6 @@
 import asyncio
+import ipaddress
+import json
 import logging
 import hmac
 import os
@@ -26,6 +28,49 @@ class Guard:
     def __init__(self, app):
         self.app = app
         self.buckets = defaultdict(deque)
+        # Behind the documented nginx/Cloudflare tunnel every external client
+        # shares the proxy's socket address, so keying the rate limiter on
+        # scope["client"] put every user in one bucket and let a single client
+        # exhaust the 15/min login budget for everybody. Only honour forwarded
+        # addresses when the immediate peer is a configured trusted proxy, so a
+        # direct caller cannot spoof its way into a fresh bucket.
+        self.trusted = []
+        for raw in os.environ.get("WC_TRUSTED_PROXIES", "127.0.0.1,::1").split(","):
+            raw = raw.strip()
+            if not raw:
+                continue
+            try:
+                self.trusted.append(ipaddress.ip_network(raw, strict=False))
+            except ValueError:
+                logging.getLogger("wristcards").warning(
+                    json.dumps({"event": "ignored_trusted_proxy", "value": raw}))
+
+    def _trusted(self, host):
+        try:
+            addr = ipaddress.ip_address(host)
+        except ValueError:
+            return False
+        return any(addr in net for net in self.trusted)
+
+    def _client_key(self, scope):
+        peer = (scope.get("client") or ("local", 0))[0]
+        if not self._trusted(peer):
+            return peer
+        headers = dict(scope.get("headers") or ())
+        # Cloudflare sets CF-Connecting-IP; nginx sets X-Real-IP and appends to
+        # X-Forwarded-For. Take the right-most XFF entry, which is the one the
+        # trusted proxy itself observed.
+        candidate = headers.get(b"cf-connecting-ip") or headers.get(b"x-real-ip")
+        if candidate:
+            value = candidate.decode("latin-1").strip()
+            if value:
+                return value
+        forwarded = headers.get(b"x-forwarded-for")
+        if forwarded:
+            parts = [p.strip() for p in forwarded.decode("latin-1").split(",") if p.strip()]
+            if parts:
+                return parts[-1]
+        return peer
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
@@ -36,7 +81,7 @@ class Guard:
             return await JSONResponse({"detail": "unsupported_version"}, 400)(scope, receive, send)
         now = time.monotonic()
         sensitive = path.endswith(("/auth/login", "/devices/claim", "/devices/pair"))
-        ip = (scope.get("client") or ["local"])[0]
+        ip = self._client_key(scope)
         if len(self.buckets) > 4096:
             self.buckets = defaultdict(deque, {k: q for k, q in self.buckets.items()
                                                if q and q[-1] > now-60})

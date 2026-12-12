@@ -1,4 +1,4 @@
-> 当前源码为 0.2.0。请先看[本版变更与验证边界](UPDATE-0.2.md)。以下保留 0.1.1 的设计和历史记录。
+> 当前源码为 0.2.1。请先看[本版变更与验证边界](UPDATE-0.2.md)。以下保留 0.1.1 的设计和历史记录。
 
 # WristCards Sync Protocol v1
 
@@ -50,7 +50,7 @@ The Anki core remains authoritative for scheduling. `resulting_scheduler_state` 
 
 The ledger stores `processing` before invoking the core. The core must write an exact event-ID marker in the same native transaction as the review. The worker checks that marker before preflight or apply, applies one event at a time, refreshes the changed card, then commits `applied`. An unexpected process failure leaves the event in `processing`; on restart, a present marker completes the ledger transition without applying a second review, while an absent marker goes through preflight and may be retried.
 
-The implementation prefers `AnkiCore.record("card", card_id)` after each event to update one card. If that optional method is unavailable, it uses a full `records()` refresh. The complete snapshot is also refreshed when processing begins and after native sync.
+The implementation prefers `AnkiCore.record("card", card_id)` after each event to update one card, then falls back to `AnkiCore.card_record(card_id)` if that is unavailable, and only then uses a full `records()` refresh. The complete snapshot is also refreshed when processing begins and after native sync.
 
 Reason codes with the `rejected:` prefix become `rejected`. Core `unsupported:` and `conflict:` reasons become durable conflicts. Other core `ValueError` reasons fail closed as conflicts. Unexpected exceptions leave the row recoverable as `processing` and are not acknowledged as applied.
 
@@ -69,7 +69,7 @@ After successful native sync, `mark_synced(core)` refreshes the replica and chec
 
 ## 设备行为与故障决策
 
-以 [OpenAPI](openapi.json) 为准。HTTPS 根路径追加 /api/v1。客户端发送 X-WristCards-Version 1，不兼容版本返回 400。除登录、短码领取和健康探针外均使用设备 Bearer。登录与配对等有副作用的请求不自动重试。读请求和携原 UUID 的评分批次对超时、连接中断、无法连接及 502/503/504 最多额外重试两次，等待 0.6 和 1.2 秒。429 需等待服务端 Retry-After，401 停止并提示检查授权。409 游标异常只触发只读快照重取，原生 full_sync_required 必须停下。两种重取不可混用。
+以 [OpenAPI](openapi.json) 为准。HTTPS 根路径追加 /api/v1。客户端发送 X-WristCards-Version 1，不兼容版本返回 400。除登录、短码领取和健康探针外均使用设备 Bearer。登录与配对等有副作用的请求不自动重试。读请求和携原 UUID 的评分批次对超时、连接中断、无法连接及 502/503/504 最多额外重试两次，等待 0.6 和 1.2 秒。429 读取服务端 Retry-After 后重试（上限 10 秒）；401 一律停止并提示「授权无效或已过期，请重新配对」，因此登录密码错误也会得到重新配对提示。409 游标异常只触发只读快照重取，原生 full_sync_required 必须停下。两种重取不可混用。
 
 | 场景 | 处理 |
 | --- | --- |
