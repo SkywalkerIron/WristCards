@@ -1,0 +1,27 @@
+services:
+  bridge:
+    build: ./backend
+    image: wristcards-bridge:0.2.1
+    ports:
+      - "127.0.0.1:${WC_PORT:-8765}:8765"
+    environment:
+      WC_DATA: ${WC_DATA:-/data}
+      WC_PASSWORD_HASH: ${WC_PASSWORD_HASH:?Generate with python -m app.auth}
+      WC_ANKI_URL: ${WC_ANKI_URL:-}
+      WC_ANKI_USER: ${WC_ANKI_USER:-}
+      WC_ANKI_SECRET_FILE: /run/secrets/anki
+      WC_MCP_TOKEN_SHA256: ${WC_MCP_TOKEN_SHA256:-}
+      WC_ENABLE_WRITES: ${WC_ENABLE_WRITES:-off}
+      TZ: ${WC_TZ:-Asia/Shanghai}
+    volumes:
+      - ./data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    stop_grace_period: 60s
+    mem_limit: 1200m
+    cpus: 1.5
+    pids_limit: 128

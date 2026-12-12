@@ -1,0 +1,501 @@
+{
+  "anki_version": "26.11",
+  "scheduler_version": "anki-26.11-fsrs6",
+  "generated_at": 1797048492495,
+  "timezone": "Anki collection rollover day; host-local offset at generation",
+  "source": "synthetic collections, official Anki Python/Rust core 26.11",
+  "cases": [
+    {
+      "name": "new",
+      "input": {
+        "state": {
+          "queue": 0,
+          "type": 0,
+          "step": 0,
+          "due": 0,
+          "last": null,
+          "interval": 0,
+          "reps": 0,
+          "lapses": 0,
+          "difficulty": null,
+          "stability": null
+        },
+        "raw": "{\"custom_data\":\"\",\"decay\":null,\"desired_retention\":null,\"did\":\"1\",\"due\":1,\"factor\":0,\"flags\":0,\"id\":\"1797048492320\",\"ivl\":0,\"lapses\":0,\"last_review_time_secs\":null,\"left\":0,\"memory_state\":null,\"mod\":1797048492,\"native_new_easy_days\":8,\"nid\":\"1797048492320\",\"odid\":\"0\",\"odue\":0,\"ord\":0,\"original_position\":null,\"queue\":0,\"reps\":0,\"type\":0,\"usn\":-1}",
+        "reviewed_at": 1797048493000,
+        "config_version": "65866a427aa79b8078d701db8278eac707942f3e5e0b0d4b665641e7172705b0"
+      },
+      "config": {
+        "version": "65866a427aa79b8078d701db8278eac707942f3e5e0b0d4b665641e7172705b0",
+        "fsrs": true,
+        "weights": [
+          0.212,
+          1.2931,
+          2.3065,
+          8.2956,
+          6.4133,
+          0.8334,
+          3.0194,
+          0.001,
+          1.8722,
+          0.1666,
+          0.796,
+          1.4835,
+          0.0614,
+          0.2629,
+          1.6483,
+          0.6014,
+          1.8729,
+          0.5425,
+          0.0912,
+          0.0658,
+          0.1542
+        ],
+        "retention": 0.9,
+        "max_interval": 36500,
+        "learn": [
+          1.0,
+          10.0
+        ],
+        "relearn": [
+          10.0
+        ],
+        "new_limit": 20,
+        "review_limit": 200,
+        "rollover": 4
+      },
+      "expected_by_rating": {
+        "1": {
+          "native_observed_due": 1797048558000,
+          "resulting_state": {
+            "queue": 1,
+            "type": 1,
+            "step": 0,
+            "due": 1797048553000,
+            "last": 1797048493000,
+            "interval": 0,
+            "reps": 1,
+            "lapses": 0,
+            "difficulty": 6.413000106811523,
+            "stability": 0.21199999749660492
+          },
+          "native_scheduled_secs": 60,
+          "revlog_after": {
+            "id_ms": 1797048493000,
+            "rating": 1,
+            "kind": 0,
+            "interval": -60,
+            "last_interval": 0,
+            "duration_ms": 1500,
+            "factor": 701
+          },
+          "core_observed_at_secs": 1797048492
+        },
+        "2": {
+          "native_observed_due": 1797048855000,
+          "resulting_state": {
+            "queue": 1,
+            "type": 1,
+            "step": 0,
+            "due": 1797048823000,
+            "last": 1797048493000,
+            "interval": 0,
+            "reps": 1,
+            "lapses": 0,
+            "difficulty": 5.111999988555908,
+            "stability": 1.2930999994277954
+          },
+          "native_scheduled_secs": 330,
+          "revlog_after": {
+            "id_ms": 1797048493000,
+            "rating": 2,
+            "kind": 0,
+            "interval": -330,
+            "last_interval": 0,
+            "duration_ms": 1500,
+            "factor": 557
+          },
+          "core_observed_at_secs": 1797048492
+        },
+        "3": {
+          "native_observed_due": 1797049152000,
+          "resulting_state": {
+            "queue": 1,
+            "type": 1,
+            "step": 1,
+            "due": 1797049093000,
+            "last": 1797048493000,
+            "interval": 0,
+            "reps": 1,
+            "lapses": 0,
+            "difficulty": 2.118000030517578,
+            "stability": 2.30649995803833
+          },
+          "native_scheduled_secs": 600,
+          "revlog_after": {
+            "id_ms": 1797048493000,
+            "rating": 3,
+            "kind": 0,
+            "interval": -600,
+            "last_interval": 0,
+            "duration_ms": 1500,
+            "factor": 224
+          },
+          "core_observed_at_secs": 1797048492
+        },
+        "4": {
+          "native_observed_due": 1797710400000,
+          "resulting_state": {
+            "queue": 2,
+            "type": 2,
+            "step": 0,
+            "due": 1797710400000,
+            "last": 1797048493000,
+            "interval": 8,
+            "reps": 1,
+            "lapses": 0,
+            "difficulty": 1.0,
+            "stability": 8.295599937438965
+          },
+          "native_scheduled_secs": null,
+          "revlog_after": {
+            "id_ms": 1797048493000,
+            "rating": 4,
+            "kind": 0,
+            "interval": 8,
+            "last_interval": 0,
+            "duration_ms": 1500,
+            "factor": 100
+          },
+          "core_observed_at_secs": 1797048492
+        }
+      }
+    },
+    {
+      "name": "learning-step-0",
+      "input": {
+        "state": {
+          "queue": 1,
+          "type": 1,
+          "step": 0,
+          "due": 1797048557000,
+          "last": 1797048492382,
+          "interval": 0,
+          "reps": 1,
+          "lapses": 0,
+          "difficulty": 6.413000106811523,
+          "stability": 0.21199999749660492
+        },
+        "raw": "{\"custom_data\":\"\",\"decay\":0.15399999916553497,\"desired_retention\":0.8999999761581421,\"did\":\"1\",\"due\":1797048557,\"factor\":0,\"flags\":0,\"id\":\"1797048492381\",\"ivl\":0,\"lapses\":0,\"last_review_time_secs\":1797048492,\"left\":2,\"memory_state\":{\"difficulty\":6.413000106811523,\"stability\":0.21199999749660492},\"mod\":1797048492,\"nid\":\"1797048492381\",\"odid\":\"0\",\"odue\":0,\"ord\":0,\"original_position\":1,\"queue\":1,\"reps\":1,\"type\":1,\"usn\":-1}",
+        "reviewed_at": 1797048493000,
+        "config_version": "65866a427aa79b8078d701db8278eac707942f3e5e0b0d4b665641e7172705b0"
+      },
+      "config": {
+        "version": "65866a427aa79b8078d701db8278eac707942f3e5e0b0d4b665641e7172705b0",
+        "fsrs": true,
+        "weights": [
+          0.212,
+          1.2931,
+          2.3065,
+          8.2956,
+          6.4133,
+          0.8334,
+          3.0194,
+          0.001,
+          1.8722,
+          0.1666,
+          0.796,
+          1.4835,
+          0.0614,
+          0.2629,
+          1.6483,
+          0.6014,
+          1.8729,
+          0.5425,
+          0.0912,
+          0.0658,
+          0.1542
+        ],
+        "retention": 0.9,
+        "max_interval": 36500,
+        "learn": [
+          1.0,
+          10.0
+        ],
+        "relearn": [
+          10.0
+        ],
+        "new_limit": 20,
+        "review_limit": 200,
+        "rollover": 4
+      },
+      "expected_by_rating": {
+        "1": {
+          "native_observed_due": 1797048559000,
+          "resulting_state": {
+            "queue": 1,
+            "type": 1,
+            "step": 0,
+            "due": 1797048553000,
+            "last": 1797048493000,
+            "interval": 0,
+            "reps": 2,
+            "lapses": 0,
+            "difficulty": 8.805999755859375,
+            "stability": 0.08340000361204147
+          },
+          "native_scheduled_secs": 60,
+          "revlog_after": {
+            "id_ms": 1797048493000,
+            "rating": 1,
+            "kind": 0,
+            "interval": -60,
+            "last_interval": -60,
+            "duration_ms": 1500,
+            "factor": 967
+          },
+          "core_observed_at_secs": 1797048492
+        },
+        "2": {
+          "native_observed_due": 1797048861000,
+          "resulting_state": {
+            "queue": 1,
+            "type": 1,
+            "step": 0,
+            "due": 1797048823000,
+            "last": 1797048493000,
+            "interval": 0,
+            "reps": 2,
+            "lapses": 0,
+            "difficulty": 7.604000091552734,
+            "stability": 0.21199999749660492
+          },
+          "native_scheduled_secs": 330,
+          "revlog_after": {
+            "id_ms": 1797048493000,
+            "rating": 2,
+            "kind": 0,
+            "interval": -330,
+            "last_interval": -60,
+            "duration_ms": 1500,
+            "factor": 834
+          },
+          "core_observed_at_secs": 1797048492
+        },
+        "3": {
+          "native_observed_due": 1797049164000,
+          "resulting_state": {
+            "queue": 1,
+            "type": 1,
+            "step": 1,
+            "due": 1797049093000,
+            "last": 1797048493000,
+            "interval": 0,
+            "reps": 2,
+            "lapses": 0,
+            "difficulty": 6.4019999504089355,
+            "stability": 0.2467000037431717
+          },
+          "native_scheduled_secs": 600,
+          "revlog_after": {
+            "id_ms": 1797048493000,
+            "rating": 3,
+            "kind": 0,
+            "interval": -600,
+            "last_interval": -60,
+            "duration_ms": 1500,
+            "factor": 700
+          },
+          "core_observed_at_secs": 1797048492
+        },
+        "4": {
+          "native_observed_due": 1797192000000,
+          "resulting_state": {
+            "queue": 2,
+            "type": 2,
+            "step": 0,
+            "due": 1797192000000,
+            "last": 1797048493000,
+            "interval": 2,
+            "reps": 2,
+            "lapses": 0,
+            "difficulty": 5.199999809265137,
+            "stability": 0.4244000017642975
+          },
+          "native_scheduled_secs": null,
+          "revlog_after": {
+            "id_ms": 1797048493000,
+            "rating": 4,
+            "kind": 0,
+            "interval": 2,
+            "last_interval": -60,
+            "duration_ms": 1500,
+            "factor": 567
+          },
+          "core_observed_at_secs": 1797048492
+        }
+      }
+    },
+    {
+      "name": "review-fsrs",
+      "input": {
+        "state": {
+          "queue": 2,
+          "type": 2,
+          "step": 0,
+          "due": 1797192000000,
+          "last": 1797048492441,
+          "interval": 2,
+          "reps": 1,
+          "lapses": 0,
+          "difficulty": 2.118000030517578,
+          "stability": 2.30649995803833
+        },
+        "raw": "{\"custom_data\":\"\",\"decay\":0.15399999916553497,\"desired_retention\":0.8999999761581421,\"did\":\"1\",\"due\":2,\"factor\":2500,\"flags\":0,\"id\":\"1797048492441\",\"ivl\":2,\"lapses\":0,\"last_review_time_secs\":1797048492,\"left\":0,\"memory_state\":{\"difficulty\":2.118000030517578,\"stability\":2.30649995803833},\"mod\":1797048492,\"nid\":\"1797048492440\",\"odid\":\"0\",\"odue\":0,\"ord\":0,\"original_position\":1,\"queue\":2,\"reps\":1,\"type\":2,\"usn\":-1}",
+        "reviewed_at": 1797048493000,
+        "config_version": "8d98a95d092c3d1b4f6be1b3e22967d2568e65cd4aef85b47076f6a05dc850f4"
+      },
+      "config": {
+        "version": "8d98a95d092c3d1b4f6be1b3e22967d2568e65cd4aef85b47076f6a05dc850f4",
+        "fsrs": true,
+        "weights": [
+          0.212,
+          1.2931,
+          2.3065,
+          8.2956,
+          6.4133,
+          0.8334,
+          3.0194,
+          0.001,
+          1.8722,
+          0.1666,
+          0.796,
+          1.4835,
+          0.0614,
+          0.2629,
+          1.6483,
+          0.6014,
+          1.8729,
+          0.5425,
+          0.0912,
+          0.0658,
+          0.1542
+        ],
+        "retention": 0.9,
+        "max_interval": 36500,
+        "learn": [],
+        "relearn": [
+          10.0
+        ],
+        "new_limit": 20,
+        "review_limit": 200,
+        "rollover": 4
+      },
+      "expected_by_rating": {
+        "1": {
+          "native_observed_due": 1797049113000,
+          "resulting_state": {
+            "queue": 1,
+            "type": 3,
+            "step": 0,
+            "due": 1797049093000,
+            "last": 1797048493000,
+            "interval": 1,
+            "reps": 2,
+            "lapses": 1,
+            "difficulty": 7.394000053405762,
+            "stability": 0.7750999927520752
+          },
+          "native_scheduled_secs": 600,
+          "revlog_after": {
+            "id_ms": 1797048493000,
+            "rating": 1,
+            "kind": 1,
+            "interval": -600,
+            "last_interval": 2,
+            "duration_ms": 1500,
+            "factor": 810
+          },
+          "core_observed_at_secs": 1797048492
+        },
+        "2": {
+          "native_observed_due": 1797192000000,
+          "resulting_state": {
+            "queue": 2,
+            "type": 2,
+            "step": 0,
+            "due": 1797192000000,
+            "last": 1797048493000,
+            "interval": 2,
+            "reps": 2,
+            "lapses": 0,
+            "difficulty": 4.752999782562256,
+            "stability": 2.30649995803833
+          },
+          "native_scheduled_secs": null,
+          "revlog_after": {
+            "id_ms": 1797048493000,
+            "rating": 2,
+            "kind": 1,
+            "interval": 2,
+            "last_interval": 2,
+            "duration_ms": 1500,
+            "factor": 517
+          },
+          "core_observed_at_secs": 1797048492
+        },
+        "3": {
+          "native_observed_due": 1797278400000,
+          "resulting_state": {
+            "queue": 2,
+            "type": 2,
+            "step": 0,
+            "due": 1797278400000,
+            "last": 1797048493000,
+            "interval": 3,
+            "reps": 2,
+            "lapses": 0,
+            "difficulty": 2.1110000610351562,
+            "stability": 2.30649995803833
+          },
+          "native_scheduled_secs": null,
+          "revlog_after": {
+            "id_ms": 1797048493000,
+            "rating": 3,
+            "kind": 1,
+            "interval": 3,
+            "last_interval": 2,
+            "duration_ms": 1500,
+            "factor": 223
+          },
+          "core_observed_at_secs": 1797048492
+        },
+        "4": {
+          "native_observed_due": 1797364800000,
+          "resulting_state": {
+            "queue": 2,
+            "type": 2,
+            "step": 0,
+            "due": 1797364800000,
+            "last": 1797048493000,
+            "interval": 4,
+            "reps": 2,
+            "lapses": 0,
+            "difficulty": 1.0,
+            "stability": 3.9460999965667725
+          },
+          "native_scheduled_secs": null,
+          "revlog_after": {
+            "id_ms": 1797048493000,
+            "rating": 4,
+            "kind": 1,
+            "interval": 4,
+            "last_interval": 2,
+            "duration_ms": 1500,
+            "factor": 100
+          },
+          "core_observed_at_secs": 1797048492
+        }
+      }
+    }
+  ]
+}

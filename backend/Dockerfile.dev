@@ -1,0 +1,5 @@
+FROM python:3.12-slim-bookworm
+COPY requirements-dev.txt /tmp/requirements-dev.txt
+COPY requirements.txt /tmp/requirements.txt
+RUN pip install --disable-pip-version-check --no-cache-dir -r /tmp/requirements-dev.txt
+WORKDIR /repo/backend

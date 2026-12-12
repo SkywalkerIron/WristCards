@@ -1,0 +1,119 @@
+workflows:
+  apple-checks:
+    name: Apple platform checks and unsigned archive
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    environment:
+      xcode: "26.4"
+    cache:
+      cache_paths:
+        - $HOME/Library/Caches/org.swift.swiftpm
+    scripts:
+      - name: Install pinned XcodeGen
+        script: bash scripts/apple-install-xcodegen.sh
+      - name: Run Swift tests, both simulator and device builds and verify slices
+        script: |
+          set -eo pipefail
+          mkdir -p .build/apple
+          bash scripts/apple-check.sh 2>&1 | tee .build/apple/checks.log
+      - name: Archive iOS with embedded Watch app
+        script: bash scripts/apple-device-archive.sh
+    artifacts:
+      - .build/apple/*.log
+      - .build/apple/*.xcarchive
+      - .build/apple/*/Build/Products/*/*.app
+      - /tmp/xcodebuild_logs/*.log
+
+  apple-development-ipa:
+    name: Signed iOS and Watch development archive
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    environment:
+      xcode: "26.4"
+      ios_signing:
+        distribution_type: development
+        bundle_identifier: org.wristcards.WristCards
+    scripts:
+      - name: Generate project and run Swift tests
+        script: |
+          set -eo pipefail
+          bash scripts/apple-install-xcodegen.sh
+          .build/tools/xcodegen-2.49.1/bin/xcodegen generate --spec project.yml
+          swift test --parallel
+      - name: Configure both development profiles
+        script: xcode-project use-profiles
+      - name: Build signed development IPA
+        script: xcode-project build-ipa --project WristCards.xcodeproj --scheme WristCards
+      - name: Verify the embedded Watch signature and device architectures
+        script: |
+          set -eo pipefail
+          unpack="$(mktemp -d)"
+          unzip -q build/ios/ipa/*.ipa -d "$unpack"
+          app="$unpack/Payload/WristCards.app"
+          watch="$app/Watch/WristCards Watch App.app"
+          codesign --verify --strict "$watch"
+          codesign --verify --strict "$app"
+          lipo "$watch/WristCards Watch App" -verify_arch arm64_32 arm64
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+
+  apple-unsigned-ipa:
+    name: Unsigned sideload IPA (iPhone + embedded Watch app)
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    environment:
+      xcode: "26.4"
+    cache:
+      cache_paths:
+        - $HOME/Library/Caches/org.swift.swiftpm
+    scripts:
+      - name: Install pinned XcodeGen
+        script: bash scripts/apple-install-xcodegen.sh
+      - name: Generate Xcode project
+        script: .build/tools/xcodegen-2.49.1/bin/xcodegen generate --spec project.yml
+      - name: Diagnose destinations
+        script: |
+          set -uo pipefail
+          mkdir -p .build/sideload
+          {
+            echo "=== xcodebuild -list ==="
+            xcodebuild -list -project WristCards.xcodeproj 2>&1
+            echo "=== showBuildSettings (iOS target) ==="
+            xcodebuild -showBuildSettings -project WristCards.xcodeproj -target WristCards 2>&1 | grep -E 'SDKROOT|SUPPORTED_PLATFORMS|PLATFORM_NAME|IPHONEOS_DEPLOYMENT_TARGET|TARGETED_DEVICE_FAMILY' || true
+            echo "=== showBuildSettings (watch target) ==="
+            xcodebuild -showBuildSettings -project WristCards.xcodeproj -target 'WristCards Watch App' 2>&1 | grep -E 'SDKROOT|SUPPORTED_PLATFORMS|PLATFORM_NAME|WATCHOS_DEPLOYMENT_TARGET' || true
+            echo "=== showdestinations ==="
+            xcodebuild -showdestinations -project WristCards.xcodeproj -scheme WristCards 2>&1 || true
+          } | tee .build/sideload/diag.log
+      - name: Build unsigned device app (iOS + Watch)
+        script: |
+          set -eo pipefail
+          mkdir -p .build/sideload
+          xcodebuild \
+            -project WristCards.xcodeproj \
+            -scheme WristCards \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath .build/sideload/derived \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee .build/sideload/build.log
+      - name: Package Payload IPA
+        script: |
+          set -eo pipefail
+          app=".build/sideload/derived/Build/Products/Release-iphoneos/WristCards.app"
+          test -d "$app" || { echo "FATAL: app not built"; exit 1; }
+          watch="$app/Watch/WristCards Watch App.app"
+          test -d "$watch" || { echo "FATAL: watch app not embedded"; exit 1; }
+          test -s "$app/Assets.car" && test -s "$watch/Assets.car" || { echo "Missing app icon catalog"; exit 1; }
+          stage=".build/sideload/stage"
+          rm -rf "$stage"; mkdir -p "$stage/Payload"
+          cp -R "$app" "$stage/Payload/"
+          (cd "$stage" && zip -qry ../WristCards-unsigned.ipa Payload)
+          echo "--- watch embedded binaries ---"
+          find "$watch" -maxdepth 1 -type f -perm +111 | while read -r f; do echo "$f: $(lipo -archs "$f" 2>/dev/null || echo '?')"; done
+          shasum -a 256 .build/sideload/WristCards-unsigned.ipa
+    artifacts:
+      - .build/sideload/WristCards-unsigned.ipa
+      - .build/sideload/*.log
+      - /tmp/xcodebuild_logs/*.log

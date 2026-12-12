@@ -1,0 +1,30 @@
+name: WristProbe
+packages:
+  FSRS:
+    url: https://github.com/open-spaced-repetition/swift-fsrs.git
+    revision: 74cb02977ba94dd505aa2a13149238b5f5d48a1b
+targets:
+  WristProbe:
+    type: application
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources: [Probe.swift]
+    dependencies:
+      - package: FSRS
+    settings:
+      base:
+        PRODUCT_NAME: WristProbe
+        PRODUCT_BUNDLE_IDENTIFIER: org.wristcards.probe
+        SDKROOT: watchos
+        SUPPORTED_PLATFORMS: "watchos watchsimulator"
+        ALWAYS_SEARCH_USER_PATHS: NO
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_WKApplication: YES
+        INFOPLIST_KEY_WKWatchOnly: YES
+        SWIFT_VERSION: "5.0"
+        SKIP_INSTALL: NO
+schemes:
+  WristProbe:
+    build:
+      targets:
+        WristProbe: all
