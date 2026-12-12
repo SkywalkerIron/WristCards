@@ -35,7 +35,18 @@ class Guard:
         # addresses when the immediate peer is a configured trusted proxy, so a
         # direct caller cannot spoof its way into a fresh bucket.
         self.trusted = []
-        for raw in os.environ.get("WC_TRUSTED_PROXIES", "127.0.0.1,::1").split(","):
+        # The default must include the Docker bridge gateway: inside a
+        # container the peer is 172.17.0.1 (or the network's gateway), never
+        # 127.0.0.1, so a loopback-only list silently disables the forwarded
+        # headers and puts every client back in one bucket.
+        #
+        # Security note: trusting a private range means any process that can
+        # reach this port from inside that range can choose its own bucket.
+        # That is acceptable for the documented single-host deployment (the
+        # only peers are the docker gateway and the local reverse proxy). A
+        # multi-tenant network must narrow this to the proxy's exact address.
+        default_proxies = "127.0.0.1,::1,172.16.0.0/12,10.0.0.0/8,192.168.0.0/16"
+        for raw in os.environ.get("WC_TRUSTED_PROXIES", default_proxies).split(","):
             raw = raw.strip()
             if not raw:
                 continue
