@@ -31,8 +31,9 @@ public actor SyncEngine {
         // An upload failure must not prevent the download below: otherwise a
         // single event the server keeps rejecting would block new cards from
         // ever arriving, and the caller never reaches `dbReady = true`, so
-        // study would stop working entirely. The failure is reported through
-        // `BridgeStatus.error` instead of being thrown.
+        // study would stop working entirely. The error is therefore held and
+        // re-thrown only after the download has completed, which preserves the
+        // "a lost reply is an error the caller must see" contract.
         var uploadError: Error?
         do {
             // Send every page first. An unavailable upstream must not prevent durable receipt.
@@ -79,16 +80,8 @@ public actor SyncEngine {
             let store = db
             try await client.readHistory { try store.restore($0) }
         }
-        if let uploadError {
-            return BridgeStatus(
-                version: status.version,
-                anki_version: status.anki_version,
-                upstream: status.upstream,
-                write_enabled: status.write_enabled,
-                counts: status.counts,
-                error: "upload_failed: \(uploadError)"
-            )
-        }
+        // The download has been delivered; now report the upload failure.
+        if let uploadError { throw uploadError }
         return status
     }
 
