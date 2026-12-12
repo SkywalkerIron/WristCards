@@ -184,7 +184,7 @@ IPA SHA-256：`f3f71f070b71181b15d21345d4f900b88b3a93416fa40d185ca570087b4ace82`
 
 | 问题 | 修复 |
 |---|---|
-| 反代后所有外部客户端共享一个限流桶，单个客户端可锁死 `/auth/login` | `Guard` 按 `WC_TRUSTED_PROXIES` 判断对端是否可信，可信才采信 `CF-Connecting-IP`/`X-Real-IP`/XFF 最右项；直接调用方伪造头无效 |
+| 反代后所有外部客户端共享一个限流桶，单个客户端可锁死 `/auth/login` | `Guard` 按 `WC_TRUSTED_PROXIES` 判断对端是否可信，可信才采信 `CF-Connecting-IP`/`X-Real-IP`/XFF 最右项；直接调用方伪造头无效。**默认可信网段含 Docker 网关**（`172.16.0.0/12` 等）——容器内 `scope["client"]` 是 `172.17.0.1` 而非 `127.0.0.1`，只信回环会让修复静默失效 |
 | `WC_ANKI_SECRET_FILE` 无条件注入但从不挂载，配了 `WC_ANKI_URL` 就 `FileNotFoundError` 启动崩溃 | 默认空值 + 指名错误信息；`onboard.py` 同步 |
 | `.env.example` 缺 `WC_ANKI_SECRET_FILE` / `WC_TRUSTED_PROXIES` | 补齐 |
 
