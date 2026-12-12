@@ -168,12 +168,20 @@ public final class SQLiteReviewStore: @unchecked Sendable {
         }
         // Keep JSON history off the queue hot path. Each deck has its own cutoff.
         let requestedRows = Array(repeating: "(?,?)", count: selectedDecks.count).joined(separator: ",")
+        // `e.reviewed_at >= d.cutoff` cannot use an index because cutoff differs
+        // per deck, which forced a scan of the whole history view. This extra
+        // lower bound is the minimum of all cutoffs, so it is a superset of
+        // every per-deck cutoff: it never drops a row, and it is sargable.
+        guard let earliest = dayStarts.values.min() else {
+            return ReviewQueue(cards: [], new_remaining: 0, review_remaining: 0, learning_due: 0)
+        }
         let counts = try self.query("""
             WITH selected(deck_id,cutoff) AS (VALUES \(requestedRows))
             SELECT c.deck_id, SUM(e.base_type=0), SUM(e.base_type=2)
             FROM selected d JOIN review_history e ON e.reviewed_at>=d.cutoff AND e.reviewed_at<=?
             JOIN cards c ON c.id=e.card_id AND c.deck_id=d.deck_id
-            WHERE e.base_type IN (0,2) AND (e.status IS NULL OR e.status NOT IN ('conflict','rejected')) GROUP BY c.deck_id
+            WHERE e.reviewed_at>=? AND e.base_type IN (0,2)
+              AND (e.status IS NULL OR e.status NOT IN ('conflict','rejected')) GROUP BY c.deck_id
             """, bind: { statement in
             for (offset, deck) in selectedDecks.enumerated() {
                 guard let start = dayStarts[deck.id] else { throw SchedulerError.invalidTimestamp }
@@ -181,6 +189,7 @@ public final class SQLiteReviewStore: @unchecked Sendable {
                 try self.bind(start, at: Int32(2*offset + 2), to: statement)
             }
             try self.bind(now, at: Int32(2*selectedDecks.count + 1), to: statement)
+            try self.bind(earliest, at: Int32(2*selectedDecks.count + 2), to: statement)
         }) { statement in
             (try self.requiredText(statement, 0),
              (Int(sqlite3_column_int(statement, 1)), Int(sqlite3_column_int(statement, 2))))
@@ -237,8 +246,13 @@ public final class SQLiteReviewStore: @unchecked Sendable {
     /// Never infer a safe reinstall from the currently visible decks.
     public func unresolvedCount() throws -> Int {
         try synchronized {
+            // Counting through `review_history` materialises the whole UNION and
+            // cannot use a partial index on either side. Two scalar subqueries
+            // against the base tables are served entirely from partial indexes,
+            // which keeps this cheap enough to call on every UI refresh.
             try queryOne("""
-                SELECT COUNT(*) FROM review_history WHERE status IS NULL OR status!='synced_upstream'
+                SELECT (SELECT COUNT(*) FROM review_events WHERE status IS NULL OR status!='synced_upstream')
+                     + (SELECT COUNT(*) FROM archive WHERE status IS NULL OR status!='synced_upstream')
                 """) { Int(sqlite3_column_int64($0, 0)) } ?? 0
         }
     }
@@ -776,14 +790,24 @@ public final class SQLiteReviewStore: @unchecked Sendable {
         if !cardColumns.contains("unsupported") { try execute("ALTER TABLE cards ADD COLUMN unsupported TEXT") }
         if !cardColumns.contains("config_version") {
             try execute("ALTER TABLE cards ADD COLUMN config_version TEXT NOT NULL DEFAULT ''")
-            try execute("UPDATE cards SET config_version=json_extract(card_json,'$.config_version')")
+            // json_extract returns NULL for missing paths and raises for
+            // malformed JSON, and a NULL here would violate NOT NULL and make
+            // the whole database unopenable. COALESCE plus json_valid keeps the
+            // backfill total.
+            try execute("""
+                UPDATE cards SET config_version=COALESCE(
+                    CASE WHEN json_valid(card_json) THEN json_extract(card_json,'$.config_version') END, '')
+                """)
         }
         let eventColumns = try query("PRAGMA table_info(review_events)") { try requiredText($0, 1) }
         for (column, path) in [("rating","rating"), ("reviewed_at","reviewed_at"),
                                ("duration_ms","duration_ms"), ("base_type","base_scheduler_state.type")]
             where !eventColumns.contains(column) {
             try execute("ALTER TABLE review_events ADD COLUMN \(column) INTEGER NOT NULL DEFAULT 0")
-            try execute("UPDATE review_events SET \(column)=json_extract(event_json,'$.\(path)')")
+            try execute("""
+                UPDATE review_events SET \(column)=COALESCE(
+                    CASE WHEN json_valid(event_json) THEN json_extract(event_json,'$.\(path)') END, 0)
+                """)
         }
         try execute("""
             CREATE TABLE IF NOT EXISTS archive(
@@ -802,6 +826,12 @@ public final class SQLiteReviewStore: @unchecked Sendable {
                 AND (c.deck_id,c.config_version) IN (
                     SELECT id,json_extract(config_json,'$.version') FROM decks WHERE deleted=0);
             CREATE INDEX IF NOT EXISTS review_events_day_idx ON review_events(reviewed_at,card_id);
+            -- Partial indexes so the unresolved-outbox counters never scan the
+            -- full history: nearly every row is already 'synced_upstream'.
+            CREATE INDEX IF NOT EXISTS review_events_open ON review_events(event_id)
+                WHERE status IS NULL OR status!='synced_upstream';
+            CREATE INDEX IF NOT EXISTS archive_open ON archive(event_id)
+                WHERE status IS NULL OR status!='synced_upstream';
             CREATE VIEW IF NOT EXISTS notes AS SELECT DISTINCT json_extract(card_json,'$.note_id') AS id FROM cards WHERE deleted=0;
             CREATE VIEW IF NOT EXISTS deck_configs AS SELECT id AS deck_id,config_json FROM decks WHERE deleted=0;
             CREATE VIEW IF NOT EXISTS sync_outbox AS SELECT * FROM review_events WHERE status IS NULL OR status IN ('accepted','applied');
@@ -828,7 +858,25 @@ public final class SQLiteReviewStore: @unchecked Sendable {
             try execute("COMMIT")
             return value
         } catch {
-            try? execute("ROLLBACK")
+            // If ROLLBACK itself fails the connection stays inside an open
+            // transaction, and every later BEGIN would fail with "cannot start
+            // a transaction within a transaction" for the rest of the process
+            // lifetime. Retry the rollback and, if it still fails, report it
+            // instead of silently swallowing it.
+            var rollbackError: Error?
+            for _ in 0..<2 {
+                do {
+                    try execute("ROLLBACK")
+                    rollbackError = nil
+                    break
+                } catch {
+                    rollbackError = error
+                }
+            }
+            if let rollbackError {
+                throw StoreError.invalidArgument(
+                    "rollback failed after \(error); store may need reopening: \(rollbackError)")
+            }
             throw error
         }
     }

@@ -26,6 +26,16 @@ public struct BridgeStatus: Codable, Sendable {
     public let write_enabled: Bool
     public let counts: [String: Int64]
     public let error: String?
+
+    public init(version: String, anki_version: String, upstream: Bool,
+                write_enabled: Bool, counts: [String: Int64], error: String?) {
+        self.version = version
+        self.anki_version = anki_version
+        self.upstream = upstream
+        self.write_enabled = write_enabled
+        self.counts = counts
+        self.error = error
+    }
 }
 
 public enum BridgeError: LocalizedError, Equatable {
@@ -79,12 +89,18 @@ public final class BridgeClient: Sendable {
     deinit { session.finishTasksAndInvalidate() }
 
     private func send(_ path: String, body: Data? = nil, query: [URLQueryItem] = [],
-                      wifiOnly: Bool = false, retry: Bool = false) async throws -> Data {
+                      wifiOnly: Bool = false, retry: Bool = false,
+                      timeout: TimeInterval? = nil) async throws -> Data {
         guard var parts = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false)
         else { throw BridgeError.address }
         if !query.isEmpty { parts.queryItems = query }
         guard let url = parts.url else { throw BridgeError.address }
         var request = URLRequest(url: url)
+        // The session-wide request timeout is 45s, which is far too short for
+        // `/sync`: that endpoint drives an upstream Anki sync and can take
+        // minutes. A healthy but slow sync would abort and leave the watch
+        // looking permanently offline.
+        request.timeoutInterval = timeout ?? 45
         request.setValue("1", forHTTPHeaderField: "X-WristCards-Version")
         if let token { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
         if let body {
@@ -100,9 +116,24 @@ public final class BridgeClient: Sendable {
             do {
                 let (data, reply) = try await session.data(for: request)
                 guard let http = reply as? HTTPURLResponse else { throw BridgeError.badResponse }
-                if http.statusCode == 401 { throw BridgeError.expired }
+                if http.statusCode == 401 {
+                    // A 401 while holding a token means the credential is stale
+                    // and the user must re-pair. Without a token it is a plain
+                    // wrong password on login/claim, and telling the user to
+                    // re-pair there is misleading.
+                    if token != nil { throw BridgeError.expired }
+                    let detail = (try? JSONDecoder().decode(Problem.self, from: data).detail) ?? "unauthorized"
+                    throw BridgeError.server(401, String(detail.prefix(80)))
+                }
                 if (200...299).contains(http.statusCode) { return data }
                 let code = (try? JSONDecoder().decode(Problem.self, from: data).detail) ?? "request_failed"
+                // 429 carries the server's own retry window. Ignoring it makes
+                // the client hammer a limiter that has already told it to wait.
+                if http.statusCode == 429, retry, attempt < 2 {
+                    let wait = min(Double(http.value(forHTTPHeaderField: "Retry-After") ?? "") ?? 1, 10)
+                    try await Task.sleep(nanoseconds: UInt64(max(wait, 0.2) * 1_000_000_000))
+                    continue
+                }
                 if !retry || attempt == 2 || ![502,503,504].contains(http.statusCode) {
                     throw BridgeError.server(http.statusCode, String(code.prefix(80)))
                 }
@@ -118,8 +149,10 @@ public final class BridgeClient: Sendable {
     private func get<T: Decodable>(_ path: String, _ query: [URLQueryItem] = []) async throws -> T {
         try JSONDecoder().decode(T.self, from: await send(path, query: query, retry: true))
     }
-    private func post<T: Decodable>(_ path: String, _ payload: [String:String] = [:]) async throws -> T {
-        try JSONDecoder().decode(T.self, from: await send(path, body: JSONEncoder().encode(payload)))
+    private func post<T: Decodable>(_ path: String, _ payload: [String:String] = [:],
+                                    timeout: TimeInterval? = nil) async throws -> T {
+        try JSONDecoder().decode(T.self, from: await send(path, body: JSONEncoder().encode(payload),
+                                                         timeout: timeout))
     }
     public func history(after: Int64) async throws -> HistoryPage {
         try await get("reviews/history", [URLQueryItem(name: "after", value: String(after))])
@@ -170,7 +203,7 @@ public final class BridgeClient: Sendable {
     public func devices() async throws -> [BridgeDevice] { try await get("devices") }
     public func decks() async throws -> [Deck] { try await get("decks") }
     public func status() async throws -> BridgeStatus { try await get("sync/status") }
-    public func sync() async throws -> BridgeStatus { try await post("sync/anki") }
+    public func sync() async throws -> BridgeStatus { try await post("sync/anki", timeout: 170) }
     public func manifest() async throws -> [Media] { try await get("media/manifest") }
     public func page(bootstrap: Bool, after: Int64, until: Int64?) async throws -> SyncPage {
         var query = [URLQueryItem(name:"after", value:String(after)), URLQueryItem(name:"limit", value:"80")]

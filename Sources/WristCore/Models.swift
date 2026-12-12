@@ -53,7 +53,7 @@ public struct Config: Codable, Equatable, Sendable {
 
     /// A deck can be stored and displayed even when its scheduler is unsupported.
     public var supportsOfflineStudy: Bool {
-        fsrs && (weights.isEmpty || weights.count == 21)
+        fsrs && hasSupportedWeights
             && (try? OfflineScheduler(config: self, timeZone: .current)) != nil
     }
 
@@ -65,14 +65,22 @@ public struct Config: Codable, Equatable, Sendable {
         guard learn.allSatisfy({ $0.isFinite && $0 >= 0 }), relearn.allSatisfy({ $0.isFinite && $0 >= 0 }) else {
             throw ModelError.invalidConfig("learning steps must be finite non-negative minutes")
         }
+        // Storage-level validation must not reject a deck merely because its
+        // scheduler is unsupported: `supportsOfflineStudy` is the gate for that.
+        // Rejecting here would fail the whole page transaction in Store.apply,
+        // so the cursor would never advance and sync would stall forever.
+        // Only values that cannot be represented at all are rejected.
         if fsrs {
-            guard weights.isEmpty || weights.count == 21 || weights.count == 19 else {
-                throw ModelError.invalidConfig("FSRS weights must contain 21 (FSRS-6) or 19 (FSRS-5) values")
-            }
             guard weights.allSatisfy(\.isFinite), retention.isFinite, retention > 0, retention <= 1 else {
                 throw ModelError.invalidConfig("invalid FSRS weights or retention")
             }
         }
+    }
+
+    /// True when the stored configuration can actually drive offline scheduling.
+    /// Decks with other weight counts are still stored and displayed.
+    public var hasSupportedWeights: Bool {
+        weights.isEmpty || weights.count == 21 || weights.count == 19
     }
 }
 

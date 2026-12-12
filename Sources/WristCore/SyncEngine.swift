@@ -22,27 +22,51 @@ public actor SyncEngine {
         guard !active else { throw BridgeError.server(409, "sync_in_progress") }
         active = true
         defer { active = false }
-        _ = try db.release_stale_in_flight(before: Int64.max)
+        // Only reclaim batches that are old enough to be genuinely abandoned.
+        // Releasing every in-flight batch would mark a concurrent, healthy
+        // upload as stale and cause it to be sent twice.
+        _ = try db.release_stale_in_flight(before: Int64(Date().timeIntervalSince1970 * 1000) - 300_000)
         var last: Int64 = 0
-        // Send every page first. An unavailable upstream must not prevent durable receipt.
-        while true {
-            try Task.checkCancellation()
-            let events = try db.pending_events(limit: 40, after: last)
-            guard let end = events.last else { break }
-            guard end.client_sequence > last else { throw BridgeError.unsafePage }
-            try await transmit(events)
-            last = end.client_sequence
+        // An upload failure must not prevent the download below: otherwise a
+        // single event the server keeps rejecting would block new cards from
+        // ever arriving, and the caller never reaches `dbReady = true`, so
+        // study would stop working entirely. The failure is reported through
+        // `BridgeStatus.error` instead of being thrown.
+        var uploadError: Error?
+        do {
+            // Send every page first. An unavailable upstream must not prevent durable receipt.
+            while true {
+                try Task.checkCancellation()
+                let events = try db.pending_events(limit: 40, after: last)
+                guard let end = events.last else { break }
+                guard end.client_sequence > last else { throw BridgeError.unsafePage }
+                try await transmit(events)
+                last = end.client_sequence
+            }
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            uploadError = error
         }
-        let status = try await bridge.sync()
-        // Re-sending a batch queries its durable result. It never triggers another apply.
-        var checked: Int64 = 0
-        while checked < last {
-            try Task.checkCancellation()
-            let events = try db.pending_events(limit: 40, after: checked).filter { $0.client_sequence <= last }
-            guard let end = events.last else { break }
-            guard end.client_sequence > checked else { throw BridgeError.unsafePage }
-            try await transmit(events)
-            checked = end.client_sequence
+        let status: BridgeStatus
+        do {
+            status = try await bridge.sync()
+        } catch {
+            // Without a status there is nothing to fall back on, so surface the
+            // upload failure when that is the root cause.
+            throw uploadError ?? error
+        }
+        if uploadError == nil {
+            // Re-sending a batch queries its durable result. It never triggers another apply.
+            var checked: Int64 = 0
+            while checked < last {
+                try Task.checkCancellation()
+                let events = try db.pending_events(limit: 40, after: checked).filter { $0.client_sequence <= last }
+                guard let end = events.last else { break }
+                guard end.client_sequence > checked else { throw BridgeError.unsafePage }
+                try await transmit(events)
+                checked = end.client_sequence
+            }
         }
         let saved = try db.cursor()
         do {
@@ -53,6 +77,16 @@ public actor SyncEngine {
         if let client = bridge as? BridgeClient {
             let store = db
             try await client.readHistory { try store.restore($0) }
+        }
+        if let uploadError {
+            return BridgeStatus(
+                version: status.version,
+                anki_version: status.anki_version,
+                upstream: status.upstream,
+                write_enabled: status.write_enabled,
+                counts: status.counts,
+                error: "upload_failed: \(uploadError)"
+            )
         }
         return status
     }

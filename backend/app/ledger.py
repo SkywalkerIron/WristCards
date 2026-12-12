@@ -49,6 +49,10 @@ _STATE_KEYS = {
 }
 _CONTENT_KEYS = ("note_id", "deck_id", "front", "back", "audio", "config_version", "unsupported")
 _MAX_I64 = 2**63 - 1
+# A core failure that is not a domain error leaves the core state unknown, so
+# the first attempts must surface it. After this many recorded failures the
+# event is isolated as a conflict so one poison event cannot stall the queue.
+_MAX_APPLY_ATTEMPTS = 3
 _CODE_RE = re.compile(r"^[a-zA-Z0-9_.:-]{1,100}$")
 
 
@@ -69,10 +73,21 @@ def _is_int(value: Any) -> bool:
 
 
 def _clean_reason(value: Any, fallback: str = "core_apply_failed") -> str:
+    """Keep the diagnostic prefix even when the free-text tail is not a bare code.
+
+    Core reasons embed human-readable detail (for example
+    ``unsupported_note_type:Basic (and reversed card)``). Replacing the whole
+    value with a generic fallback destroys the only diagnostic channel, so keep
+    a sanitised, bounded version instead.
+    """
     if not isinstance(value, str):
         return fallback
-    value = value.strip()
-    return value if _CODE_RE.fullmatch(value) else fallback
+    text = "".join(ch if ch.isprintable() and ch not in "\"'" else "_" for ch in value).strip()
+    if not text:
+        return fallback
+    if _CODE_RE.fullmatch(text):
+        return text
+    return text[:100]
 
 
 class Ledger:
@@ -100,7 +115,20 @@ class Ledger:
 
     def _migrate(self) -> None:
         root = Path(__file__).resolve().parents[1] / "migrations"
+        has_table = self._conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='schema_migrations'"
+        ).fetchone() is not None
+        applied = (
+            {int(row[0]) for row in self._conn.execute("SELECT version FROM schema_migrations").fetchall()}
+            if has_table
+            else set()
+        )
         for version, name in enumerate(("001_ledger.sql", "002_current_revision.sql", "003_history.sql"), start=1):
+            # schema_migrations must actually gate execution: re-running a future
+            # non-idempotent migration (ALTER TABLE / backfill) on every start
+            # would eventually fail inside Ledger.__init__ and take the bridge down.
+            if version in applied:
+                continue
             script = (root / name).read_text(encoding="utf-8")
             with self._conn:
                 self._conn.executescript("BEGIN IMMEDIATE;\n" + script)
@@ -354,10 +382,8 @@ class Ledger:
         if event.get("device_id") != device_id or not isinstance(device_id, str) or not device_id:
             return "device_id_mismatch"
         try:
-            event_uuid = uuid.UUID(event["event_id"])
+            uuid.UUID(event["event_id"])
         except (ValueError, TypeError, AttributeError):
-            return "invalid_event_id"
-        if str(event_uuid) != event["event_id"]:
             return "invalid_event_id"
         for key in ("device_id", "card_id", "config_version", "scheduler_version"):
             if not isinstance(event.get(key), str) or not event[key]:
@@ -403,6 +429,7 @@ class Ledger:
         if not isinstance(events, list):
             raise ValueError("events_must_be_list")
         results: list[dict[str, str]] = []
+        seen_event_ids: set[str] = set()
         with self._lock, self._transaction():
             for event in events:
                 event_id = event.get("event_id") if isinstance(event, dict) else None
@@ -410,13 +437,18 @@ class Ledger:
                     raise ValueError("event_id_required")
                 try:
                     parsed_uuid = str(uuid.UUID(event_id))
-                except (ValueError, TypeError, AttributeError) as exc:
-                    raise ValueError("invalid_event_id") from exc
+                except (ValueError, TypeError, AttributeError):
+                    # A malformed UUID cannot address a durable ack, but it must
+                    # not roll back the valid events that share this batch.
+                    results.append(self._ack(str(event_id)[:64], "rejected", "invalid_event_id"))
+                    continue
                 if parsed_uuid != event_id:
-                    raise ValueError("invalid_event_id")
+                    # models.ReviewEvent accepts any case; normalise instead of
+                    # rejecting so an uppercase UUID is not a poison pill.
+                    event_id = parsed_uuid
 
                 try:
-                    payload = _json(event)
+                    payload = _json({**event, "event_id": event_id})
                 except (TypeError, ValueError):
                     # A valid UUID is still required to address a durable ack.
                     payload = _json({"event_id": event_id, "invalid_payload": True})
@@ -424,13 +456,23 @@ class Ledger:
                 existing = self._conn.execute(
                     "SELECT * FROM review_events WHERE event_id=?", (event_id,)
                 ).fetchone()
-                if existing is not None:
-                    if existing["device_id"] == device_id and existing["payload_hash"] == payload_hash:
-                        results.append(self._event_ack(existing))
-                    else:
+                if existing is not None or event_id in seen_event_ids:
+                    # A duplicate id inside one batch must not produce two acks
+                    # for a single stored row: callers verify len(acks) and the
+                    # id set, so a second ack would look like a second persist.
+                    if existing is not None and existing["device_id"] == device_id and existing["payload_hash"] == payload_hash:
+                        if event_id in seen_event_ids:
+                            results.append(self._ack(event_id, "rejected", "duplicate_event_id_in_batch"))
+                        else:
+                            results.append(self._event_ack(existing))
+                    elif existing is not None:
                         self._record_attempt(device_id, event_id, "event_id_payload_mismatch", payload_hash)
                         results.append(self._ack(event_id, "rejected", "event_id_payload_mismatch"))
+                    else:
+                        results.append(self._ack(event_id, "rejected", "duplicate_event_id_in_batch"))
+                    seen_event_ids.add(event_id)
                     continue
+                seen_event_ids.add(event_id)
 
                 reason = self._validate_event(device_id, event)
                 sequence = event.get("client_sequence") if _is_int(event.get("client_sequence")) else 0
@@ -465,11 +507,15 @@ class Ledger:
                 results.append(self._ack(event_id, status, reason))
         return results
 
-    def _record_attempt(self, device_id: str, event_id: str, reason: str, payload_hash: str) -> None:
+    def _record_attempt(self, device_id: str, event_id: str, reason: str, payload_hash: str) -> int:
         self._conn.execute(
             "INSERT INTO event_attempts(device_id,event_id,reason,payload_hash,created_at_ms) VALUES(?,?,?,?,?)",
             (device_id, event_id, reason, payload_hash, _now_ms()),
         )
+        row = self._conn.execute(
+            "SELECT COUNT(*) FROM event_attempts WHERE device_id=? AND event_id=?", (device_id, event_id)
+        ).fetchone()
+        return int(row[0]) if row else 1
 
     @staticmethod
     def _content_signature(data: dict[str, Any]) -> str:
@@ -503,11 +549,27 @@ class Ledger:
         # revision is attributable to this same device's earlier event. This
         # allows one offline device to queue multiple reviews while detecting
         # edits, independent Anki changes, and other devices' reviews.
+        #
+        # Revisions that do not change reviewable content or the scheduler
+        # state (for example a native sync rewriting raw.usn/raw.mod, or a
+        # refresh allocating a revision for those volatile fields) cannot be
+        # attributed to any event and must not block an offline review.
         intervening = self._conn.execute(
-            "SELECT revision FROM object_versions WHERE kind='card' AND id=? AND revision>? AND revision<=? ORDER BY revision",
+            "SELECT revision,data FROM object_versions WHERE kind='card' AND id=? AND revision>? AND revision<=? ORDER BY revision",
             (card_id, base_revision, current["revision"]),
         ).fetchall()
+        # Only revisions that changed reviewable content or scheduler state need
+        # to be attributable to an event; volatile raw fields (usn/mod) rewritten
+        # by a native sync cannot be explained by any event.
+        semantic: list[sqlite3.Row] = []
+        last_source: sqlite3.Row | None = None
         for row in intervening:
+            revision_data = _decode(row["data"]) if row["data"] else {}
+            if (
+                self._content_signature(revision_data) == self._content_signature(base_data)
+                and revision_data.get("state") == base_data.get("state")
+            ):
+                continue
             source = self._conn.execute(
                 "SELECT device_id,client_sequence,status,payload FROM review_events WHERE card_id=? AND processed_revision=?",
                 (card_id, row["revision"]),
@@ -519,6 +581,8 @@ class Ledger:
                 or source["status"] not in {"applied", "synced_upstream"}
             ):
                 return "card_revision_conflict"
+            semantic.append(row)
+            last_source = source
         prior_reviews = self._conn.execute(
             "SELECT device_id,client_sequence FROM review_events WHERE card_id=? "
             "AND processed_revision>? AND processed_revision<=? "
@@ -534,7 +598,7 @@ class Ledger:
         if current_data.get("state") != event["base_scheduler_state"]:
             # Anki serializes difficulty/stability to 3/4 decimals. Only allow
             # this for the exact continuation of our own verified offline chain.
-            if not intervening or _decode(source["payload"])["resulting_scheduler_state"] != event["base_scheduler_state"]:
+            if not semantic or last_source is None or _decode(last_source["payload"])["resulting_scheduler_state"] != event["base_scheduler_state"]:
                 return "scheduler_state_conflict"
             from .core import AnkiCore
             if not AnkiCore._states_match(current_data["state"], event["base_scheduler_state"]):
@@ -546,6 +610,9 @@ class Ledger:
             "SELECT next_sequence FROM device_cursors WHERE device_id=?", (device_id,)
         ).fetchone()
         expected = int(cursor[0]) if cursor else 1
+        # Exactly one sequence number is matched. Ordering is load-bearing: a
+        # later event's base_scheduler_state depends on its predecessor, so a
+        # missing sequence must wait instead of being skipped.
         row = self._conn.execute(
             "SELECT * FROM review_events WHERE device_id=? AND client_sequence=? "
             "AND status IN ('accepted','processing','applied','synced_upstream','conflict','rejected') "
@@ -614,7 +681,17 @@ class Ledger:
                     continue
                 record = core.card_record(event["card_id"])
                 if record is None:
-                    raise RuntimeError("incomplete_review_recovery")
+                    # A card that vanished inside the crash window cannot be
+                    # recovered. Isolate the event instead of aborting startup:
+                    # an uncaught error here fails Service.__init__ and takes the
+                    # whole bridge (including /health) offline.
+                    with self._transaction():
+                        self._conn.execute(
+                            "UPDATE review_events SET status='conflict',reason='incomplete_review_recovery',updated_at_ms=? WHERE event_id=?",
+                            (_now_ms(), event["event_id"]),
+                        )
+                        self._advance_device(event["device_id"], event["client_sequence"])
+                    continue
                 self.refresh_record("card", record)
                 with self._transaction():
                     self._finish_applied(event["event_id"], event)
@@ -682,6 +759,30 @@ class Ledger:
                                 self._advance_device(device_id, expected)
                             totals[status] += 1
                             continue
+                    except Exception as exc:  # noqa: BLE001 - bounded retry, then isolate
+                        # A non-domain failure means the core's state is unknown.
+                        # Re-read the marker: if the core committed, the event is
+                        # applied but the caller still must learn that something
+                        # went wrong, so the error propagates while the durable
+                        # marker decides the status.
+                        if self._core_has_review(core, event):
+                            raise
+                        attempts = self._record_attempt(
+                            device_id,
+                            row["event_id"],
+                            type(exc).__name__,
+                            row["payload_hash"] if "payload_hash" in row.keys() else "",
+                        )
+                        if attempts < _MAX_APPLY_ATTEMPTS:
+                            raise
+                        with self._transaction():
+                            self._conn.execute(
+                                "UPDATE review_events SET status='conflict',reason='core_apply_failed',updated_at_ms=? WHERE event_id=?",
+                                (_now_ms(), row["event_id"]),
+                            )
+                            self._advance_device(device_id, expected)
+                        totals["conflict"] += 1
+                        continue
 
                     if not already_applied:
                         with self._transaction():

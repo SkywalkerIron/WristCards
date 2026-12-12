@@ -3,6 +3,7 @@ import FSRSAdapter
 
 public enum SchedulerError: Error, Equatable, Sendable {
     case unsupportedSM2
+    case unsupportedWeights(Int)
     case unsupportedCard(String)
     case invalidState(String)
     case invalidStep(String)
@@ -23,6 +24,12 @@ public struct OfflineScheduler: Sendable {
     public init(config: Config, timeZone: TimeZone = .current) throws {
         try config.validate()
         guard config.fsrs else { throw SchedulerError.unsupportedSM2 }
+        // validate() only rejects unrepresentable values so that storing a deck
+        // can never fail; an unsupported weight count is rejected here instead,
+        // which is what `Config.supportsOfflineStudy` probes for.
+        guard config.hasSupportedWeights else {
+            throw SchedulerError.unsupportedWeights(config.weights.count)
+        }
 
         let weights: [Double]
         if config.weights.isEmpty {
