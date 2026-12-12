@@ -165,5 +165,58 @@ IPA SHA-256：`f3f71f070b71181b15d21345d4f900b88b3a93416fa40d185ca570087b4ace82`
 **FSRS 调度器深度审查（未完成）**
 负责这一项的审查子代理连续两轮卡死（第一轮 51 分钟、第二轮 28 分钟），已停止。我改为自己审，确认了 `elapsedDays` 被库正确重算（不是 bug）、间隔随 elapsed 单调增长，但未做与 Anki 官方算法的逐点差分。现有 fixture 只覆盖 3 个状态 × 4 评分 = 12 个点，且全是 FSRS-6。
 
-**文档版本号不一致（未修）**
-8 处文档头仍写「当前源码为 0.2.0」，代码是 0.2.1。
+**文档版本号不一致（已修）**
+8 处文档头已改为 0.2.1，DEPLOYMENT 的 0.1.1 镜像标签已改，schema 版本 v3→v5、
+批量语义、限流与 Retry-After/401 语义、CONTRACT 必需与可选方法均已对齐实现。
+
+---
+
+## 第二轮审查修复（子代理 5 路并行，2026-12-12）
+
+### 被否定的两条「critical」
+
+子代理报告的这两条与实际构建结果矛盾，已核实为误报：
+
+- **`scripts/apple-build-matrix.sh` 是 CRLF 导致 `set -euo pipefail` 失败**：`.gitattributes` 含 `* text=auto eol=lf`，git 内存储是 LF，Codemagic checkout 得到 LF。子代理只看了工作区的 CRLF。
+- **`codemagic.yaml` 的 `find -perm +111` 在 BSD find 上非法**：`apple-unsigned-ipa` 构建实际成功。写法仍不严谨，已改为 `-perm -111`。
+
+### 后端
+
+| 问题 | 修复 |
+|---|---|
+| 反代后所有外部客户端共享一个限流桶，单个客户端可锁死 `/auth/login` | `Guard` 按 `WC_TRUSTED_PROXIES` 判断对端是否可信，可信才采信 `CF-Connecting-IP`/`X-Real-IP`/XFF 最右项；直接调用方伪造头无效 |
+| `WC_ANKI_SECRET_FILE` 无条件注入但从不挂载，配了 `WC_ANKI_URL` 就 `FileNotFoundError` 启动崩溃 | 默认空值 + 指名错误信息；`onboard.py` 同步 |
+| `.env.example` 缺 `WC_ANKI_SECRET_FILE` / `WC_TRUSTED_PROXIES` | 补齐 |
+
+新增 `backend/tests/test_ratelimit.py` 5 项回归测试。
+
+### Swift UI（watchOS / iOS）
+
+| 问题 | 修复 |
+|---|---|
+| `CancellationError` 落入 catch，把正常取消当成失败写进 `lastError` 并持久化 | 独立 `catch is CancellationError` 分支，只 `refresh()` |
+| `install()` 内部清掉的 `watchSettingsChanged` 被外层写回旧值，手表永久单向覆盖 iPhone 设置 | 只在合并确实未完成时保留标志 |
+| 同步失败路径不清 `restoring`，`dbReady` 永久卡死 | 失败路径清除 |
+| 启动无条件恢复陈旧 `lastError`，从未成功同步的设备每次手动同步都误报失败并震动 | 仅在已有 `lastSync` 时恢复 |
+| `begin()` 缺 `!reviewing`，三个 `onChange` 在同步抖动时重入，已答数归零 | 加入 `!reviewing` 前置 |
+| `send(summary)` 同时走 `transferUserInfo` 与 `updateApplicationContext`，同一回报投递两次；`deferred` 单槽会覆盖带配对码的 setup | setup 走 `transferUserInfo` 队列，summary 只走 `updateApplicationContext` |
+
+### 构建配置
+
+- `ios_signing` 补上 `org.wristcards.WristCards.watchkitapp`，签名工作流不再因缺 profile 失败。
+- `find -perm +111` → `-perm -111`。
+
+### 验证
+
+- 后端 `pytest`：**49 项通过**（44 + 5 新增限流测试）。
+- Swift 核心（Linux Docker `swift:6.2.3-noble`）：**38 项通过 / 0 失败 / 1 跳过**。
+- Codemagic `apple-checks` 构建 `6b1d2f9cd6b76e00861acafb`：全部步骤 success，macOS 上 38 项 Swift 测试通过，6 个 `BUILD SUCCEEDED`（含 watchOS/iOS 编译，覆盖 `apps/` 改动）。
+- Codemagic `apple-unsigned-ipa` 构建 `6b1d3131489584baca50b0aa`：成功。
+- IPA：2,345,884 B，SHA-256 `a91272dbabb365eb55c0cd4cc67ed153d8c3051050cfb2ebffcd7075612b18ea`，版本 0.2.1 (build 3)，iOS `arm64`，watch `arm64_32 + arm64`，watch app 已嵌入。
+
+### 仍未做
+
+- 未在 Apple 真机安装验证（需开发者证书签名）。
+- 未做与 Anki 官方 FSRS 的逐点差分；fixture 只有 12 个 FSRS-6 采样点，FSRS-5（19 权重）无差分基线。
+- `readHistory` 每次从 0 全量重下，属协议设计，改需动后端契约。
+- 同天重复复习给 12 天间隔是否为缺陷仍未定论（需 Anki 真实数据）。
