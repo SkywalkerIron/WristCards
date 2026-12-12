@@ -7,7 +7,8 @@
 - [x] 实验 D 的 Linux 部分。Swift 本地调度、固定样本差分、SQLite 事务与迁移、丢失确认和跨语言原生上游闭环。
 - [x] 实现手机管理端、Watch 复习与同步源码、最小 WatchProbe、XcodeGen 和 Codemagic 两条工作流。
 - [x] Bridge、OpenAPI、容器、恢复演练、1 万卡测量、主开发者复查及故障注入复测。
-- [ ] 实验 A 和 D 的 Apple 部分。等待 macOS 构建、签名和两种硬件架构验证。
+- [x] 实验 A 和 D 的 Apple 编译部分：Codemagic Xcode 26.4 上 25 项 Swift 测试、模拟器与设备四路构建、arm64/arm64_32 切片、WatchProbe 与未签名 IPA 全部通过。
+- [ ] 实验 A 和 D 的 Apple 签名与真机部分。等待开发者证书、描述文件和实体手表。
 - [ ] 解决跨日历史回放、冲突处理工具及更多调度分支差分，保持正式写入关闭。
 - [ ] 群晖、HTTPS、桌面 GUI、AnkiMobile、断网一周与 Watch 实机专项验收。
 

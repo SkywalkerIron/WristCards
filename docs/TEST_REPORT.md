@@ -10,6 +10,31 @@
 
 另在断网容器中用临时替身代替 Apple 平台服务和属性包装器，编译两端的模型逻辑，使用实际 WristCore、SQLite 和调度器运行两张合成卡。已核对重复翻卡、隐藏后评分、重复评分与撤销、完成提示、静音开关和剩余事件条数。此检查不计入上述 25 项。SwiftUI 视图仅通过语法解析。尚无 Apple SDK 构建、触屏滚动、实际音频路由或触感硬件验收结果。
 
+## Apple 云端真机架构构建 · 2026-12-12
+
+在 Codemagic（应用 WristCards，`6b1cde97efbc9d702a6a208c`，mac_mini_m2，Xcode 26.4）上首次真实执行 Apple 构建。全部为未签名构建，无 Apple 开发者凭据参与。
+
+| 项目 | 结果 | 证据 |
+| --- | --- | --- |
+| Swift 核心测试 | 25 通过 | `swift test --parallel`，macOS arm64，构建日志 `checks.log` 第 1–72 行 |
+| iOS Simulator 构建 | 成功 | `ios-simulator.log` |
+| watchOS Simulator 构建 | 成功 | `watch-simulator.log` |
+| iOS 设备构建 | 成功，arm64 | `ios-device.log`，`lipo -verify_arch arm64` 通过 |
+| watchOS 设备构建 | 成功，arm64_32 + arm64 | `watch-device.log`，双架构校验通过 |
+| WatchProbe 探针 | 成功，arm64_32 + arm64 | `checks.log` 第 9356 行 |
+| 归档 | 成功，24 MB `.xcarchive`，内含 `WristCards.app` 与 `Watch/WristCards Watch App.app` | `device-archive.log` |
+| 未签名侧载包 | `WristCards-unsigned.ipa`，1 641 530 B，SHA-256 `fd4bcd7f34259416de76e6c77e8c0d10bf89712fa5a40739211177b12513bd30` | 工作流 `apple-unsigned-ipa` |
+
+首次真机构建暴露并修复了三个只在 macOS 上才会出现的缺陷，Linux 静态检查与 `bash -n` 无法发现：
+
+1. XcodeGen 2.49.1 配 Xcode 26.4 生成的两个 target 没有落到正确 SDK，`xcodebuild` 只列出 macOS destination。已在 `project.yml` 显式写入 `SDKROOT` 与 `SUPPORTED_PLATFORMS`，并用 `-showBuildSettings` 核对 `PLATFORM_NAME = iphoneos/watchos`。
+2. `scripts/apple-build-matrix.sh`、`experiments/WatchProbe/check.sh` 和签名工作流里的 `lipo -verify_arch` 参数顺序写反，Xcode 26.4 直接报 `unknown architecture specification flag`。已改为 `lipo <file> -verify_arch ...`。
+3. `experiments/WatchProbe/project.yml` 缺 `PRODUCT_NAME`，产物名退化为 `.app`，Xcode 报重复输出。已补齐。
+
+另外补上 `UILaunchScreen_Generation` 与方向声明，避免新 iPhone 以兼容分辨率运行。
+
+边界：以上只证明可编译、可链接、架构切片正确、Watch app 正确嵌入。签名、真机安装、触屏滚动、触感、音频路由、后台任务与低电量行为仍未验证；`apple-development-ipa` 签名工作流未执行。
+
 ## 0.1.1 基线结果
 
 | 环境与范围 | 结果 | 证据与边界 |
