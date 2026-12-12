@@ -591,8 +591,19 @@ public final class SQLiteReviewStore: @unchecked Sendable {
         ) { statement in
             (Int(sqlite3_column_int(statement, 0)), Int(sqlite3_column_int(statement, 1)), Int(sqlite3_column_int(statement, 2)), Int(sqlite3_column_int(statement, 3)), Int(sqlite3_column_int(statement, 4)), sqlite3_column_int64(statement, 5), Int(sqlite3_column_int(statement, 6)), Int(sqlite3_column_int(statement, 7)))
         } ?? (0, 0, 0, 0, 0, 0, 0, 0)
+        // Same reason as unresolvedCount: counting through the view scans all
+        // history. Split by table so each side can use an index on deck_id.
         let syncCounts = try self.queryOne(
-            "SELECT SUM(CASE WHEN e.status IS NULL OR e.status!='synced_upstream' THEN 1 ELSE 0 END),SUM(CASE WHEN e.status='synced_upstream' THEN 1 ELSE 0 END) FROM review_history e JOIN cards c ON c.id=e.card_id WHERE c.deck_id=?",
+            """
+            SELECT (SELECT COUNT(*) FROM review_events e JOIN cards c ON c.id=e.card_id
+                        WHERE c.deck_id=?1 AND (e.status IS NULL OR e.status!='synced_upstream'))
+                 + (SELECT COUNT(*) FROM archive e JOIN cards c ON c.id=e.card_id
+                        WHERE c.deck_id=?1 AND (e.status IS NULL OR e.status!='synced_upstream')),
+                   (SELECT COUNT(*) FROM review_events e JOIN cards c ON c.id=e.card_id
+                        WHERE c.deck_id=?1 AND e.status='synced_upstream')
+                 + (SELECT COUNT(*) FROM archive e JOIN cards c ON c.id=e.card_id
+                        WHERE c.deck_id=?1 AND e.status='synced_upstream')
+            """,
             bind: { try self.bind(deck.id, at: 1, to: $0) }
         ) { (Int(sqlite3_column_int($0, 0)), Int(sqlite3_column_int($0, 1))) } ?? (0, 0)
         let schedulable = deck.config.supportsOfflineStudy

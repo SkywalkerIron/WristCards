@@ -1,0 +1,15 @@
+{
+  "originHash" : "cc7d2d18a59a50c9308b82151b8c55758c4c74bd880815a12bb006478fc8bed7",
+  "pins" : [
+    {
+      "identity" : "swift-fsrs",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/open-spaced-repetition/swift-fsrs",
+      "state" : {
+        "revision" : "74cb02977ba94dd505aa2a13149238b5f5d48a1b",
+        "version" : "6.0.0"
+      }
+    }
+  ],
+  "version" : 3
+}
