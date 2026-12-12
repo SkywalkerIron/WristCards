@@ -72,6 +72,20 @@ workflows:
         script: bash scripts/apple-install-xcodegen.sh
       - name: Generate Xcode project
         script: .build/tools/xcodegen-2.49.1/bin/xcodegen generate --spec project.yml
+      - name: Diagnose destinations
+        script: |
+          set -uo pipefail
+          mkdir -p .build/sideload
+          {
+            echo "=== xcodebuild -list ==="
+            xcodebuild -list -project WristCards.xcodeproj 2>&1
+            echo "=== showBuildSettings (iOS target) ==="
+            xcodebuild -showBuildSettings -project WristCards.xcodeproj -target WristCards 2>&1 | grep -E 'SDKROOT|SUPPORTED_PLATFORMS|PLATFORM_NAME|IPHONEOS_DEPLOYMENT_TARGET|TARGETED_DEVICE_FAMILY' || true
+            echo "=== showBuildSettings (watch target) ==="
+            xcodebuild -showBuildSettings -project WristCards.xcodeproj -target 'WristCards Watch App' 2>&1 | grep -E 'SDKROOT|SUPPORTED_PLATFORMS|PLATFORM_NAME|WATCHOS_DEPLOYMENT_TARGET' || true
+            echo "=== showdestinations ==="
+            xcodebuild -showdestinations -project WristCards.xcodeproj -scheme WristCards 2>&1 || true
+          } | tee .build/sideload/diag.log
       - name: Build unsigned device app (iOS + Watch)
         script: |
           set -eo pipefail
