@@ -66,16 +66,30 @@ final class RegressionTests: XCTestCase {
         XCTAssertThrowsError(try OfflineScheduler(config: sm2, timeZone: zone))
     }
 
-    /// `release_stale_in_flight(before: Int64.max)` marked every in-flight batch
-    /// as stale, including a healthy upload running concurrently, so a batch
-    /// could be sent twice. Only genuinely abandoned batches may be reclaimed.
-    func testStaleInFlightUsesAnAgeThreshold() throws {
+    /// `release_stale_in_flight` must reclaim abandoned batches: a lost reply
+    /// leaves events marked in flight, and without reclaiming them they are
+    /// never re-sent and stay stuck forever.
+    func testStaleInFlightReclaimsAbandonedBatches() throws {
         let store = try makeStore("stale")
-        XCTAssertEqual(try store.release_stale_in_flight(before: Int64.max), 0,
-                       "no batch is in flight, so nothing may be reclaimed")
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
-        XCTAssertEqual(try store.release_stale_in_flight(before: now - 300_000), 0,
-                       "a fresh batch must survive the age threshold")
+        let deck = Deck(id: "1", name: "D", config: config(weights: []))
+        let state = CardState(queue: 0, type: 0, step: 0, due: 0, last: nil, interval: 0,
+                              reps: 0, lapses: 0, difficulty: nil, stability: nil)
+        let card = card(state: state)
+        try store.apply(page: SyncPage(
+            items: [Change(revision: 1, kind: .deck, id: "1", deleted: false, data: .deck(deck)),
+                    Change(revision: 2, kind: .card, id: "1", deleted: false, data: .card(card))],
+            cursor: 2, until: 2, more: false))
+        _ = try store.record(card_id: "1", rating: .good, reviewed_at: 1_700_000_000_000, duration_ms: 500)
+        let events = try store.pending_events(limit: 10)
+        XCTAssertEqual(events.count, 1)
+        // Simulate a lost reply: the batch is marked in flight and never acked.
+        _ = try store.mark_sent(event_ids: events.map(\.event_id))
+        XCTAssertEqual(try store.pending_events(limit: 10).count, 0,
+                       "an in-flight batch is not re-sent until it is reclaimed")
+        XCTAssertEqual(try store.release_stale_in_flight(before: Int64.max), 1,
+                       "the abandoned batch must be reclaimed")
+        XCTAssertEqual(try store.pending_events(limit: 10).count, 1,
+                       "and then re-sent")
     }
 
     /// The `config_version` backfill used `json_extract` directly into a

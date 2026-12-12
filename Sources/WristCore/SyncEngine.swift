@@ -22,10 +22,11 @@ public actor SyncEngine {
         guard !active else { throw BridgeError.server(409, "sync_in_progress") }
         active = true
         defer { active = false }
-        // Only reclaim batches that are old enough to be genuinely abandoned.
-        // Releasing every in-flight batch would mark a concurrent, healthy
-        // upload as stale and cause it to be sent twice.
-        _ = try db.release_stale_in_flight(before: Int64(Date().timeIntervalSince1970 * 1000) - 300_000)
+        // Reclaim every in-flight batch: the `active` guard above guarantees no
+        // upload of this engine is running concurrently, so anything still
+        // marked in flight was abandoned by a crash or a lost reply and must be
+        // re-sent. Using an age threshold here silently strands those events.
+        _ = try db.release_stale_in_flight(before: Int64.max)
         var last: Int64 = 0
         // An upload failure must not prevent the download below: otherwise a
         // single event the server keeps rejecting would block new cards from
