@@ -57,3 +57,48 @@ workflows:
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
+
+  apple-unsigned-ipa:
+    name: Unsigned sideload IPA (iPhone + embedded Watch app)
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    environment:
+      xcode: "26.4"
+    cache:
+      cache_paths:
+        - $HOME/Library/Caches/org.swift.swiftpm
+    scripts:
+      - name: Install pinned XcodeGen
+        script: bash scripts/apple-install-xcodegen.sh
+      - name: Generate Xcode project
+        script: .build/tools/xcodegen-2.49.1/bin/xcodegen generate --spec project.yml
+      - name: Build unsigned device app (iOS + Watch)
+        script: |
+          set -eo pipefail
+          mkdir -p .build/sideload
+          xcodebuild \
+            -project WristCards.xcodeproj \
+            -scheme WristCards \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath .build/sideload/derived \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee .build/sideload/build.log
+      - name: Package Payload IPA
+        script: |
+          set -eo pipefail
+          app=".build/sideload/derived/Build/Products/Release-iphoneos/WristCards.app"
+          test -d "$app" || { echo "FATAL: app not built"; exit 1; }
+          watch="$app/Watch/WristCards Watch App.app"
+          test -d "$watch" || { echo "FATAL: watch app not embedded"; exit 1; }
+          stage=".build/sideload/stage"
+          rm -rf "$stage"; mkdir -p "$stage/Payload"
+          cp -R "$app" "$stage/Payload/"
+          (cd "$stage" && zip -qry ../WristCards-unsigned.ipa Payload)
+          echo "--- watch embedded binaries ---"
+          find "$watch" -maxdepth 1 -type f -perm +111 | while read -r f; do echo "$f: $(lipo -archs "$f" 2>/dev/null || echo '?')"; done
+          shasum -a 256 .build/sideload/WristCards-unsigned.ipa
+    artifacts:
+      - .build/sideload/WristCards-unsigned.ipa
+      - .build/sideload/*.log
+      - /tmp/xcodebuild_logs/*.log
